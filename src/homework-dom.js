@@ -75,7 +75,16 @@
    const editor=node.querySelector(':scope > .stem_answer > .eidtDiv');
    const fields=editor?[...editor.querySelectorAll('textarea')].filter(f=>f.id==='answer'+id.slice('question'.length)):[...node.querySelectorAll(':scope > .stem_answer input[type="text"],:scope > .stem_answer textarea')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.readOnly);
    const frames=editor?[...editor.querySelectorAll('iframe[id^="ueditor_"]')]:[];
-   const options=rows.map(row=>({key:plain(row.querySelector('.num_option,.num_option_dx')),text:plain(row.querySelector('.answer_p'))}));
+   const options=rows.map(row=>{
+    const key=plain(row.querySelector('.num_option,.num_option_dx'));
+    const body=row.querySelector('.answer_p');
+    const sources=[...(body?.querySelectorAll('img')||[])].map(img=>[
+     img.getAttribute('data-original')||img.getAttribute('data-src')||img.getAttribute('src')||'',
+     img.getAttribute('srcset')||''
+    ]).filter(source=>source.some(Boolean));
+    const imageKey=sources.length?hash(JSON.stringify(sources)):null;
+    return {key,text:plain(body)||(imageKey?'（图片选项，请根据截图判断）':''),...(imageKey?{imageKey}:{})};
+   });
    const programming=/^[（(]?编程题[）)]?$/.test(kind);
    let type='unsupported';
    if(/判断题/.test(kind)&&rows.length===2&&options.every(o=>o.key&&o.text)&&new Set(options.map(o=>o.key)).size===2)type='boolean';
@@ -87,9 +96,10 @@
    const images=[...(title?.querySelectorAll('img')||[])];
    const visualSources=images.map(img=>img.getAttribute('src')||img.getAttribute('data-original')||img.getAttribute('data-collector-image')||'image');
    const code=programming&&type==='essay', text=code?title.innerText.trim():plain(title);
+   const requiresVision=images.length>0||options.some(option=>option.imageKey);
    return{element:node,title,rows,fields,frames,richSlots,question:{id,number,type,text,options,
     ...(code?{answerFormat:'code',codeLanguage:XxtProgrammingCode.languageFor(text)}:{}),
-    ...(['essay','blank'].includes(type)?{slots:richSlots?.length??fields.length}:{}),...(images.length?{requiresVision:true,imageKey:hash(JSON.stringify(visualSources))}:{})}};
+    ...(['essay','blank'].includes(type)?{slots:richSlots?.length??fields.length}:{}),...(requiresVision?{requiresVision:true}:{}),...(images.length?{imageKey:hash(JSON.stringify(visualSources))}:{})}};
   });
  }
  function buttons(doc){const host=doc.querySelector('.subNav #submitFocus');if(!host)return{save:null,submit:null};const candidates=[...host.querySelectorAll(':scope > a')];const one=list=>list.length===1?list[0]:null;return{save:one(candidates.filter(n=>!n.classList.contains('completeBtn')&&plain(n)==='暂时保存')),submit:one(candidates.filter(n=>n.classList.contains('completeBtn')&&n.getAttribute('role')==='button'&&plain(n)==='提交'))};}

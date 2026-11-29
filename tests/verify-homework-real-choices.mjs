@@ -16,27 +16,35 @@ const [single,multiple,bundle]=await Promise.all([
   readFile(resolve(root,'dist/xuexitong-ai-assistant.user.js'),'utf8')
 ]);
 const singles=Array.from({length:19},(_,i)=>single.replaceAll('91000001',String(91000001+i)).replace('题目 1.','题目 '+(i+1)+'.'));
-const html=`<!doctype html><meta charset="utf-8"><style>body{margin:20px;font:16px sans-serif}.questionLi{padding:12px}.answerBg{display:block;height:40px;cursor:pointer}.num_option,.num_option_dx{display:inline-block;margin-right:12px}.check_answer,.check_answer_dx{background:#cdf}</style><div class="fanyaMarking"><form id="submitForm">${singles.join('')}${multiple}</form></div>`;
+const fixture=questions=>`<!doctype html><meta charset="utf-8"><style>body{margin:20px;font:16px sans-serif}.questionLi{padding:12px}.answerBg{display:block;height:40px;cursor:pointer}.num_option,.num_option_dx{display:inline-block;margin-right:12px}.check_answer,.check_answer_dx{background:#cdf}</style><div class="fanyaMarking"><form id="submitForm">${questions}</form></div>`;
+const html=fixture(singles.join('')+multiple);
+const formula=letter=>'<img width="34" height="20" src="data:image/svg+xml,'+encodeURIComponent(
+ '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="20"><text y="15">'+letter+'</text></svg>')+'">';
+const imageChoices=fixture(singles[0].replace(/<p>示例选项 ([A-D])<\/p>/g,(_,letter)=>'<p>'+formula(letter)+'</p>')+
+ singles[1].replace('<p>示例选项 C</p>','<p>'+formula('C')+'</p>'));
 const baseline=process.env.XXT_EXPECT_BASELINE==='1';
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const observations=[];
-async function scenario(name,body){
+async function scenario(name,body,{markup=html,vision=false}={}){
  const ctx=await browser.newContext({viewport:{width:1280,height:900}});
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+ await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:markup}));
  await page.goto('https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork?courseId=fixture-course&classId=fixture-class&cpi=fixture-user&workId=fixture-work');
- await page.evaluate(()=>{
+ await page.evaluate(vision=>{
   window.unsafeWindow=window;document.hasFocus=()=>true;
   Object.defineProperty(document,'visibilityState',{get:()=> 'visible'});
   const config={provider:'custom',protocol:'chat',baseUrl:'https://model.synthetic.invalid/v1',model:'fixture-only',key:'fixture-only',maxTokens:8192,jsonMode:false,reasoning:''};
-  window.__gm={'xxt-quiet-enabled':false,'xxt-ai-enabled':true,'xxt-ai-config':config,'xxt-purpose-schema':true};
+  window.__gm={'xxt-quiet-enabled':false,'xxt-ai-enabled':true,'xxt-ai-config':config,'xxt-purpose-schema':true,'xxt-ai-vision-enabled':vision,'xxt-ai-vision-config':{...config,model:'vision-fixture'}};
   window.GM_getValue=(k,d)=>Object.hasOwn(__gm,k)?__gm[k]:d;
   window.GM_setValue=(k,v)=>__gm[k]=v;
   window.__counts={models:0,choice:0,save:0,submit:0};
+  window.__requests=[];
   window.GM_xmlhttpRequest=spec=>{let canceled=false;__counts.models++;const timer=setTimeout(()=>{
     if(canceled)return;
     const payload=JSON.parse(spec.data),content=payload.messages[0].content,text=Array.isArray(content)?content[0].text:content;
     const questions=JSON.parse(text.split('\n题目：')[1].split('\n之前的平台反馈')[0]);
+    __requests.push({model:payload.model,images:Array.isArray(content)?content.filter(item=>item.type==='image_url').length:0,
+      keys:questions.map(q=>q.options.map(o=>o.key).join(''))});
     const answers=questions.map(q=>({id:q.id,choices:q.type==='multiple'?['A','C']:['B'],readable:true,confidence:1,explanation:'模拟结果'}));
     spec.onload({status:200,responseText:JSON.stringify({choices:[{message:{content:JSON.stringify({answers})}}]})});
   },20);return{abort(){canceled=true;clearTimeout(timer);spec.onabort?.();}};};
@@ -45,7 +53,7 @@ async function scenario(name,body){
   // These are test doubles; the reporter did not provide live click handlers.
   window.addChoice=row=>{__counts.choice++;const q=row.closest('.questionLi');for(const x of q.querySelectorAll('.answerBg')){x.setAttribute('aria-checked','false');x.querySelector('.num_option')?.classList.remove('check_answer');}row.setAttribute('aria-checked','true');row.querySelector('.num_option')?.classList.add('check_answer');save(q);};
   window.addMultipleChoice=row=>{__counts.choice++;const q=row.closest('.questionLi'),selected=row.getAttribute('aria-checked')==='true';row.setAttribute('aria-checked',String(!selected));row.querySelector('.num_option_dx').classList.toggle('check_answer_dx',!selected);save(q);};
- });
+ },vision);
  await page.addScriptTag({content:bundle});
  await page.locator('[data-homework-modes]').waitFor();
  await page.locator('[data-choice-group="学习板块"][data-choice="homework"]').click();
@@ -89,6 +97,29 @@ try{
    assert.equal(await p.locator('#answer91000020').inputValue(),'B');
    assert.deepEqual(await p.evaluate(()=>__counts),{models:2,choice:0,save:0,submit:0});
   });
+  await scenario('image-only-and-mixed-choices-route-complete-screenshots',async p=>{
+   const questions=await p.evaluate(()=>XxtHomeworkDom.scan(document).map(e=>e.question));
+   assert(questions.every(q=>q.type==='single'&&q.requiresVision&&q.options.map(o=>o.key).join('')==='ABCD'));
+   assert.equal(new Set(questions[0].options.map(o=>o.imageKey)).size,4);
+   assert(questions[0].options.every(o=>o.imageKey&&o.text.includes('图片选项')));
+   assert.deepEqual(questions[1].options.map(o=>Boolean(o.imageKey)),[false,false,true,false]);
+   await p.locator('[data-action=solve]').click();
+   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.startsWith('第1题：'),null,{timeout:45000});
+   assert.deepEqual(await p.evaluate(()=>__requests),[{model:'vision-fixture',images:2,keys:['ABCD','ABCD']}]);
+   assert.deepEqual(await p.evaluate(()=>__counts),{models:1,choice:0,save:0,submit:0});
+   await p.locator('[data-action=start]').click();
+   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.startsWith('已填写'),null,{timeout:45000});
+   assert.deepEqual(await p.evaluate(()=>__counts),{models:2,choice:2,save:0,submit:0});
+   assert.deepEqual(await p.locator('input[id^="answer"]:not([id^="answertype"])').evaluateAll(fields=>fields.map(field=>field.value)),['B','B']);
+  },{markup:imageChoices,vision:true});
+  await scenario('image-options-without-config-or-with-empty-option-stop',async p=>{
+   await p.locator('[data-action=solve]').click();
+   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('配置并测试图片接口'));
+   await p.locator('#question91000001 .answer_p').first().evaluate(el=>el.replaceChildren());
+   await p.locator('[data-action=solve]').click();
+   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('有未适配题型'));
+   assert.deepEqual(await p.evaluate(()=>__counts),{models:0,choice:0,save:0,submit:0});
+  },{markup:imageChoices});
   await scenario('unknown-choice-marker-stays-blocked',async p=>{
    await p.locator('#question91000020 .num_option_dx').first().evaluate(el=>el.classList.remove('num_option_dx'));
    await p.locator('[data-action=solve]').click();

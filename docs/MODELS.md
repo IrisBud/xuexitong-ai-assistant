@@ -1,3 +1,11 @@
+# 2026-11-29 · 1.8.11 模型目录复核
+
+重新请求下方列出的官方目录、发布与下线公告及推理参数文档。继续沿用十家服务商的 75 个对话 ID 和现有推理映射。
+
+- OpenAI、Claude 和 Gemini 核对目录及弃用公告，沿用 reasoning.effort、Claude effort 和 Gemini thinkingLevel / thinkingBudget。OpenAI 6.1 Terra 单型号入口直连未取得正文，保留现有条目。 [OpenAI](https://developers.openai.com/api/docs/models) · [Claude](https://platform.claude.com/docs/en/about-claude/model-deprecations) · [Gemini](https://aistudio.google.com/docs/deprecations)
+- DeepSeek、MiMo 和 Kimi 核对现有对话 ID、过渡说明及推理字段，沿用现有映射。 [DeepSeek](https://api-docs.deepseek.com/updates/) · [MiMo](https://mimo.mi.com/docs/zh-CN/updates/deprecate) · [Kimi](https://platform.kimi.com/docs/models)
+- 智谱、百炼、火山方舟和硅基流动核对相应平台的托管 ID、更新公告和推理参数。火山方舟部分直连地址失败，模型和思考说明通过官方替代入口复核。账号权限、地域可用性及直连失败入口的其他内容尚未实测。未调用付费模型。 [智谱](https://docs.bigmodel.cn/cn/guide/models) · [百炼](https://help.aliyun.com/zh/model-studio/models) · [火山方舟](https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh) · [硅基流动](https://docs.siliconflow.cn/docs/release-notes/overview)
+
 # 2026-11-28 · 1.8.10 模型目录复核
 
 检查十家服务商的模型目录、变更、下线与推理参数来源，沿用 75 个模型 ID 和现有推理映射。部分直连页面超时或只返回入口，继续保留原有条目。账号与地域权限及部分关联变更尚未核实。本次未调用模型。
