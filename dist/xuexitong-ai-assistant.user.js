@@ -5424,7 +5424,7 @@ return {Typr,md5:this.md5};
                 container: entry.element.closest('.ans-attach-ct') || owner?.closest('.ans-attach-ct') || inheritedContainer }); }
             for (const [index, video] of playable(doc).entries()) {
                 videos.push({ id: `${mediaKind(video)}:${path}/${owner?.getAttribute('jobid') || owner?.getAttribute('objectid') || index}`,
-                    video, mediaKind: mediaKind(video), win, root: win, container: owner?.closest('.ans-attach-ct') || video.closest('.ans-attach-ct') || inheritedContainer });
+                    video, mediaKind: mediaKind(video), win, root: win, frame: owner, container: owner?.closest('.ans-attach-ct') || video.closest('.ans-attach-ct') || inheritedContainer });
             }
             const forms = D.extract(doc).filter(entry => D.visible(entry.element)).map(entry => entry.element);
             if (forms.length || D.readResult(doc)) questions.push({ id: `check:${path}`, win, root: win, frame: owner, forms,
@@ -5445,7 +5445,7 @@ return {Typr,md5:this.md5};
                 if (/\/modules\/(video|audio)\//.test(src) && videos.length === before) {
                     const kind = /\/modules\/audio\//.test(src) ? 'audio' : 'video';
                     videos.push({ id: `${kind}:${childPath}/${frame.getAttribute('jobid') || frame.getAttribute('objectid') || 'waiting'}`,
-                        mediaKind: kind, video: null, win: frame.contentWindow, root: frame.contentWindow, container: frame.closest('.ans-attach-ct') });
+                        mediaKind: kind, video: null, win: frame.contentWindow, root: frame.contentWindow, frame, container: frame.closest('.ans-attach-ct') || inheritedContainer });
                 }
                 try {
                     const taskFrame = /\/knowledge\/cards|\/modules\/work\/|\/api\/work(?:[/?]|$)|\/work\/(?:doHomeWorkNew|selectWorkQuestionYiPiYue)/.test(src);
@@ -5462,7 +5462,7 @@ return {Typr,md5:this.md5};
             if (videos.some(asset => asset.container === marker.element)) continue;
             const frame = ownFrame(marker.element);
             if (frame && D.visible(frame)) videos.push({ id: `${marker.kind}:marker/${markers.indexOf(marker)}`,
-                mediaKind: marker.kind, video: null, win: frame.contentWindow, root: frame.contentWindow, container: marker.element });
+                mediaKind: marker.kind, video: null, win: frame.contentWindow, root: frame.contentWindow, frame, container: marker.element });
         }
         // A quiz may be inline or hosted behind a generic loader URL. Its
         // pending icon is the thing to complete by answering, not a knowledge
@@ -11372,6 +11372,17 @@ startxref
         }
         return false;
     }
+    function completedOptionalMedia(asset) {
+        if (P.taskPoint(asset.container) !== 'optional' || P.taskPoint(asset.video) === 'required' ||
+            asset.frame?.getAttribute('jobid')) return false;
+        const active = catalogSnapshot().filter(entry => entry.node.classList.contains('posCatalog_active'));
+        if (active.length !== 1 || active[0].completion !== 'completed') return false;
+        // A placeholder iframe can precede its task icon. Wait for a real player
+        // or a fresh announcement from its authorized cross-origin worker.
+        if (asset.video) return asset.video.ownerDocument.readyState !== 'loading';
+        return [...frames].some(([source, entry]) => entry.kind === 'video' && covers(asset, source, 'video') &&
+            Date.now() - entry.seenAt < 4000);
+    }
     function videoDone(asset) {
         if (skippedAssets.has(asset.id)) return true;
         try { if (Q.find(asset.win.document)) return false; } catch {}
@@ -11379,6 +11390,7 @@ startxref
         // A native ended event or worker message is only playback evidence.
         // Required media must still have their own current platform receipt.
         if (asset.container && P.taskPoint(asset.container) === 'required' && !P.complete(asset.container)) return false;
+        if (completedOptionalMedia(asset)) return true;
         const video = asset.video;
         const settlement = videoSettlements.get(asset.id);
         if (settlement?.settled && settlement.container === asset.container && settlement.video === video &&
@@ -11588,7 +11600,15 @@ startxref
             pageReviewNeeded=true;
         }
         if (discussionOwner?.active) return readDiscussions();
-        for (const asset of view.videos) if (asset.video && !startedVideos.has(asset.video) && P.complete(asset.container)) asset.video.pause();
+        for (const asset of view.videos) {
+            if (completedOptionalMedia(asset) && videoDone(asset)) {
+                asset.video?.pause();
+                if (!asset.video) for (const [source, entry] of frames) {
+                    if (entry.kind !== 'video' || !entry.running || !covers(asset, source, 'video')) continue;
+                    post(source, 'stop', { target: entry.nonce }); entry.running = false;
+                }
+            } else if (asset.video && !startedVideos.has(asset.video) && P.complete(asset.container)) asset.video.pause();
+        }
         if (settleEndedVideos(view)) return true;
         const pending = view.videos.find(asset => !videoDone(asset));
         if (pending) {
@@ -12115,9 +12135,9 @@ startxref
         if (completedTasks.has(oldTask)) return;
         completedTasks.add(oldTask);
         if (retryQueue) { await nextRetryChapter(skipping); return; }
-        if(isTop&&!skipping&&globalThis.XxtCourseHub?.courseComplete(catalogSnapshot()))return;
-        const currentEpoch = epoch;
         const directoryNext = nextCatalogChapter();
+        if(isTop&&!skipping&&!directoryNext&&globalThis.XxtCourseHub?.courseComplete(catalogSnapshot()))return;
+        const currentEpoch = epoch;
         let directoryAttempted = false;
         const openDirectoryNext = () => {
             beforeClick();
@@ -12129,22 +12149,28 @@ startxref
             directoryNext.title.click();
             return true;
         };
+        const view = skipping ? null : pageInventory();
+        const optionalCard = view?.videos.length && !view.documents.length && !view.questions.length && !view.markers.length &&
+            view.videos.every(completedOptionalMedia) ? loadedStudyDocument() : null;
         const pendingPrompt = D.ancestorNavigationPrompt(pageWindow);
         let next = pendingPrompt ? null : D.findNext(document);
-        if (!pendingPrompt && !next && !window.app?.nextUnit) {
+        if (!pendingPrompt && !next && !window.app?.nextUnit && !(optionalCard && directoryNext)) {
             await waitFor(() => D.findNext(document) || window.app?.nextUnit, 5000);
             next = D.findNext(document);
         }
         if (next && !D.enabled(next)) { pause('平台下一节按钮不可用，需手动导航', false); return; }
         notify(`${reason}，正在进入下一节…`);
         beforeClick();
-        if (P || D.readResult(document) || D.extract(document).length || F.find(document).length) navigationContent = { task: oldTask, signature: checkContent(), at: Date.now() };
+        if (P || D.readResult(document) || D.extract(document).length || F.find(document).length)
+            navigationContent = { task: oldTask, signature: checkContent(), optionalCard, at: Date.now() };
         let confirmed = false;
         if (pendingPrompt && (skipping||pendingReview)) { pendingPrompt.next.click(); confirmed = true; }
         else if (pendingPrompt) { completedTasks.delete(oldTask); pause('平台仍提示当前章节有未完成任务，正在尝试恢复'); return; }
         else if (next) next.click();
-        else if (window.app?.nextUnit) window.app.nextUnit();
-        else if(!openDirectoryNext()) { pause('未找到可用的下一节或目录入口，请手动进入下一节', false); return; }
+        else if (!(optionalCard && openDirectoryNext())) {
+            if (window.app?.nextUnit) window.app.nextUnit();
+            else if (!openDirectoryNext()) { pause('未找到可用的下一节或目录入口，请手动进入下一节', false); return; }
+        }
         let navigationAt = Date.now();
         while (true) {
             if (courseTask() !== oldTask) { frameClaimAt = 0; frameClaimTask = ''; notify('已进入下一节，继续学习。'); return; }
@@ -12479,6 +12505,10 @@ startxref
             throw new Error('未识别到可确认完成的任务，已暂停，保留本节');
         } finally { busy = false; }
     }
+    function loadedStudyDocument() {
+        const doc = document.querySelector('#iframe')?.contentDocument;
+        return doc?.body && doc.readyState !== 'loading' && doc.URL !== 'about:blank' ? doc : null;
+    }
     function checkContent() {
         const result = D.readResult(document);
         return JSON.stringify({ questions: D.extract(document).map(entry => entry.question),
@@ -12693,7 +12723,12 @@ startxref
         if (!automatic || stopped || busy || !task) return;
         if(isTop&&globalThis.XxtCourseHub?.gate())return;
         if (navigationContent && courseTask() !== navigationContent.task) {
-            if (checkContent() === navigationContent.signature) {
+            const nextCard = navigationContent.optionalCard && loadedStudyDocument();
+            // Adjacent optional video cards can share an identical inventory.
+            // Require a different loaded cards document before scanning the new chapter.
+            const freshOptionalTransition = nextCard && nextCard !== navigationContent.optionalCard;
+            if ((navigationContent.optionalCard && !nextCard) ||
+                (checkContent() === navigationContent.signature && !freshOptionalTransition)) {
                 if (uiTimedOut(navigationContent.at, 30000)) pause('新章节仍显示旧检测内容，已停止，避免误跳章节。');
                 return;
             }
@@ -12737,6 +12772,8 @@ startxref
             if (coursePage() && pageReviewNeeded) {
                 const view = pageInventory();
                 if (expectedCheckTask === task || record.phase === 'done') await advanceCourse('已核对本页所有任务');
+                else if (view?.videos.length && view.videos.every(completedOptionalMedia))
+                    await continueKnowledge('已核对本页，无需播放非任务点音视频');
                 else if (view?.videos.length) finishVideo();
                 else await continueKnowledge('已核对本页所有任务');
                 return;

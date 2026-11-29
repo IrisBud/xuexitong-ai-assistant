@@ -56,7 +56,7 @@
                 container: entry.element.closest('.ans-attach-ct') || owner?.closest('.ans-attach-ct') || inheritedContainer }); }
             for (const [index, video] of playable(doc).entries()) {
                 videos.push({ id: `${mediaKind(video)}:${path}/${owner?.getAttribute('jobid') || owner?.getAttribute('objectid') || index}`,
-                    video, mediaKind: mediaKind(video), win, root: win, container: owner?.closest('.ans-attach-ct') || video.closest('.ans-attach-ct') || inheritedContainer });
+                    video, mediaKind: mediaKind(video), win, root: win, frame: owner, container: owner?.closest('.ans-attach-ct') || video.closest('.ans-attach-ct') || inheritedContainer });
             }
             const forms = D.extract(doc).filter(entry => D.visible(entry.element)).map(entry => entry.element);
             if (forms.length || D.readResult(doc)) questions.push({ id: `check:${path}`, win, root: win, frame: owner, forms,
@@ -77,7 +77,7 @@
                 if (/\/modules\/(video|audio)\//.test(src) && videos.length === before) {
                     const kind = /\/modules\/audio\//.test(src) ? 'audio' : 'video';
                     videos.push({ id: `${kind}:${childPath}/${frame.getAttribute('jobid') || frame.getAttribute('objectid') || 'waiting'}`,
-                        mediaKind: kind, video: null, win: frame.contentWindow, root: frame.contentWindow, container: frame.closest('.ans-attach-ct') });
+                        mediaKind: kind, video: null, win: frame.contentWindow, root: frame.contentWindow, frame, container: frame.closest('.ans-attach-ct') || inheritedContainer });
                 }
                 try {
                     const taskFrame = /\/knowledge\/cards|\/modules\/work\/|\/api\/work(?:[/?]|$)|\/work\/(?:doHomeWorkNew|selectWorkQuestionYiPiYue)/.test(src);
@@ -94,7 +94,7 @@
             if (videos.some(asset => asset.container === marker.element)) continue;
             const frame = ownFrame(marker.element);
             if (frame && D.visible(frame)) videos.push({ id: `${marker.kind}:marker/${markers.indexOf(marker)}`,
-                mediaKind: marker.kind, video: null, win: frame.contentWindow, root: frame.contentWindow, container: marker.element });
+                mediaKind: marker.kind, video: null, win: frame.contentWindow, root: frame.contentWindow, frame, container: marker.element });
         }
         // A quiz may be inline or hosted behind a generic loader URL. Its
         // pending icon is the thing to complete by answering, not a knowledge
