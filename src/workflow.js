@@ -531,6 +531,12 @@
             list.push({ id: `agent:${entry.nonce}`, win: source, root: source, mediaKind: entry.mediaKind, video: null, entry: null,
                 ...workerFrame(pageWindow,source) });
         }
+        if (view?.videos.length) {
+            const active = catalogSnapshot().filter(entry => entry.node.classList.contains('posCatalog_active'));
+            const chapterComplete = active.length === 1 && active[0].completion === 'completed';
+            for (const asset of view.videos) asset.taskPoint = P.mediaTaskPoint(asset);
+            for (const asset of view.videos) asset.optionalState = optionalMediaState(asset, view, chapterComplete);
+        }
         if (view && view.signature !== pageSignature) { pageSignature = view.signature; pageChangedAt = Date.now(); }
         return view;
     }
@@ -551,26 +557,26 @@
         }
         return false;
     }
-    function optionalMediaState(asset) {
-        if (P.taskPoint(asset.container) !== 'optional' || P.taskPoint(asset.video) === 'required' ||
-            asset.frame?.getAttribute('jobid')) return 'ordinary';
-        const active = catalogSnapshot().filter(entry => entry.node.classList.contains('posCatalog_active'));
-        if (active.length !== 1 || active[0].completion !== 'completed') return 'ordinary';
+    function optionalMediaState(asset, view, chapterComplete) {
+        if (asset.taskPoint !== 'optional') return 'ordinary';
         // A visible player can precede a task icon or embedded question.
         if (asset.container.ownerDocument.readyState === 'loading') return 'waiting';
+        const hasOtherTask = view.markers.some(marker => marker.element !== asset.container) ||
+            view.videos.some(other => other.container !== asset.container && other.taskPoint === 'required');
+        if (!chapterComplete && !hasOtherTask) return 'ordinary';
         if (asset.video) return asset.video.ownerDocument.readyState === 'loading' ? 'waiting' : 'skippable';
         const ready = [...frames].some(([source, entry]) => entry.kind === 'video' && covers(asset, source, 'video') &&
             Date.now() - entry.seenAt < 4000);
         return ready ? 'skippable' : 'waiting';
     }
-    function completedOptionalMedia(asset) { return optionalMediaState(asset) === 'skippable'; }
+    function completedOptionalMedia(asset) { return asset.optionalState === 'skippable'; }
     function videoDone(asset) {
         if (skippedAssets.has(asset.id)) return true;
         try { if (Q.find(asset.win.document)) return false; } catch {}
         if (quizFrames.has(asset.win)) return false;
         // A native ended event or worker message is only playback evidence.
         // Required media must still have their own current platform receipt.
-        if (asset.container && P.taskPoint(asset.container) === 'required' && !P.complete(asset.container)) return false;
+        if (asset.taskPoint === 'required' && !P.complete(asset.container)) return false;
         if (completedOptionalMedia(asset)) return true;
         const video = asset.video;
         const settlement = videoSettlements.get(asset.id);
@@ -652,7 +658,8 @@
     function videoCandidate() {
         if (!coursePage() || !P || stepTransition) return null;
         const pending = pageInventory().videos.find(asset => !videoDone(asset));
-        return pending && optionalMediaState(pending) !== 'waiting' ? pending.video : null;
+        // Native autoplay must not replay a video while its own receipt is outstanding.
+        return pending?.video && !pending.video.ended && pending.optionalState !== 'waiting' ? pending.video : null;
     }
     function blockPage(reason, timeout = 20000) {
         pageReviewNeeded = true; pageBlockedAt ||= Date.now();
@@ -709,7 +716,7 @@
         for (const asset of view.videos) {
             if (skippedAssets.has(asset.id)) continue;
             // Never borrow a sibling's task icon, nor infer completion from the clock text.
-            if (!asset.container || !view.markers.some(marker => marker.element === asset.container && ['video','audio'].includes(marker.kind))) continue;
+            if (asset.taskPoint !== 'required') continue;
             const audio = asset.mediaKind === 'audio', label = audio ? '音频' : '视频';
             const agent = [...frames].find(([source, entry]) => entry.kind === 'video' && covers(asset, source, 'video'));
             let state = videoSettlements.get(asset.id);
@@ -794,7 +801,7 @@
         if (settleEndedVideos(view)) return true;
         const pending = view.videos.find(asset => !videoDone(asset));
         if (pending) {
-            if (optionalMediaState(pending) === 'waiting') {
+            if (pending.optionalState === 'waiting') {
                 pending.container.scrollIntoView({ block: 'center', behavior: 'auto' });
                 return blockPage('正在等待音视频组件加载，核对是否有任务点…', 90000);
             }
@@ -825,7 +832,13 @@
                         if (window.app) { window.app.configs.autoplay = true; await window.app.play(); }
                         else { applyMediaRate(video); await video.play(); }
                         if (stopped || quietNow() || playEpoch!==epoch) video.pause();
-                    } catch (error) { if(playEpoch===epoch){if (!selectedMuted) audioBlocked(); else notify(`等待${label}可播放：${error.message}`);} }
+                    } catch (error) {
+                        if (playEpoch === epoch) {
+                            if (error?.name === 'AbortError') notify(`播放器正在重新加载，等待${label}就绪后继续…`);
+                            else if (!selectedMuted && error?.name === 'NotAllowedError') audioBlocked();
+                            else notify(`等待${label}可播放：${error.message}`);
+                        }
+                    }
                     finally { pagePlaying = false; }
                     if(playEpoch!==epoch)return true;
                 }
@@ -1034,7 +1047,7 @@
         if(selectedMuted && media.muted!==getMuted()) media.muted=getMuted();
         if(!tabAudioStarted){tabAudioStarted=true;void tabAudio?.start();}
     }
-    const audioBlocked = () => pause('浏览器阻止有声自动播放，请手动播放或勾选静音后重新开始');
+    const audioBlocked = () => pause('浏览器阻止有声自动播放，请手动播放或勾选静音后重新开始', false);
     function dismissInterruptions() {
         if (!automatic || stopped || quietNow()) return;
         I.dismiss(pageWindow);
@@ -1975,7 +1988,7 @@
             if (stepTransition) return;
             const view = pageInventory();
             const video = view.videos.find(asset => !videoDone(asset));
-            if (entry.kind === 'video' && (!video || optionalMediaState(video) === 'waiting' || !covers(video, source, 'video'))) return;
+            if (entry.kind === 'video' && (!video || video.optionalState === 'waiting' || !covers(video, source, 'video'))) return;
             if (entry.kind === 'document') {
                 if (video || pendingMediaStep(view)) return;
                 const file = view.documents.find(asset => !fileDone(asset));
@@ -2032,7 +2045,11 @@
         try {
             const play = (video.closest('.video-js') || video.parentElement)?.querySelector('.vjs-big-play-button,button.vjs-play-control');
             if (video.readyState === 0 && D.enabled(play)) play.click();
-            try { await video.play(); } catch { if (!selectedMuted) throw new Error('浏览器阻止有声自动播放，请手动播放或勾选静音'); video.muted = true; await video.play(); }
+            try { await video.play(); } catch (error) {
+                if (error?.name === 'AbortError' || !selectedMuted) throw error;
+                video.muted = true;
+                await video.play();
+            }
             if (stopped || !automatic || quietNow()) { video.pause(); return; }
             remotePlayAttempts = 0; report('status', { task: remoteVideoTask, value: `正在播放本节${label}…` });
         } catch { report('status', { task: remoteVideoTask, value: `正在等待新${label}加载，尝试自动播放…` }); }

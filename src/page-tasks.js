@@ -21,6 +21,11 @@
         const container = element?.closest('.ans-attach-ct');
         return !container ? 'unknown' : ownIcons(container).length ? 'required' : 'optional';
     }
+    function mediaTaskPoint(asset) {
+        const owner = taskPoint(asset.container);
+        return asset.frame?.getAttribute('jobid') || owner === 'required' || taskPoint(asset.video) === 'required' ?
+            'required' : owner;
+    }
     function complete(container) {
         if (!container) return false;
         const labels = ownIcons(container).map(icon =>
@@ -122,5 +127,5 @@
             D.visible(button) && !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
             (button.title === '重播' || D.text(button).trim() === '重播')) || null;
     }
-    globalThis.XxtPageTasks = { scan, complete, steps, replayControl, taskPoint, playable, mediaKind, mediaLabel };
+    globalThis.XxtPageTasks = { scan, complete, steps, replayControl, taskPoint, mediaTaskPoint, playable, mediaKind, mediaLabel };
 })();

@@ -161,8 +161,12 @@
                 console.log(`%c触发视频保活恢复(${reason})`, "color:#607D8B");
                 video.play().catch((e) => {
                     if (!this._isPlaying || !this._isLiveVideo(video) || video.ended || globalThis.XxtCodexControl?.shouldHold?.()) return;
+                    if (e?.name === 'AbortError') return;
+                    if (globalThis.XxtCodexControl?.getMuted?.() === false) {
+                        if (e?.name === 'NotAllowedError') globalThis.XxtCodexControl.audioBlocked();
+                        return;
+                    }
                     console.warn("直接恢复播放失败，尝试静音恢复:", e);
-                    if (globalThis.XxtCodexControl?.getMuted?.() === false) { globalThis.XxtCodexControl.audioBlocked(); return; }
                     video.muted = true;
                     video.play().catch((err) => {
                         console.error("静音恢复播放失败:", err);
@@ -266,6 +270,10 @@
                         console.log(`%c视频开始播放，倍速: ${el.playbackRate}x`, "color:#4CAF50");
                         this._startVideoMonitoring();
                     } catch (playError) {
+                        if (playError?.name === 'AbortError') {
+                            if (this._videoEl === el) this._isPlaying = false;
+                            return;
+                        }
                         console.error("视频播放失败:", playError);
                         this._handlePlayError(playError);
                     }
@@ -379,7 +387,12 @@
                 if (globalThis.XxtCodexControl?.hasVideoQuiz?.()) return;
                 if (globalThis.XxtCodexControl?.isQuietHours?.()) return;
                 console.error("播放错误详情:", error);
-                if (globalThis.XxtCodexControl?.getMuted?.() === false) { globalThis.XxtCodexControl.audioBlocked(); this._isPlaying = false; return; }
+                if (globalThis.XxtCodexControl?.getMuted?.() === false) {
+                    this._isPlaying = false;
+                    if (error?.name !== 'NotAllowedError') throw error;
+                    globalThis.XxtCodexControl.audioBlocked();
+                    return;
+                }
                 const video = this._getVideoEl();
                 if (video) {
                     video.muted = true;
