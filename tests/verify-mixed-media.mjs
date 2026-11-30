@@ -76,6 +76,7 @@ async function runScenario(scenario) {
             await page.waitForTimeout(700);
             assert(events.includes('error:NotAllowedError'));
             assert(!events.includes('health') && !events.includes('model') && !events.includes('next'));
+            assert.match(await status.textContent(), /浏览器阻止有声自动播放/);
         } else if (!scenario.receipt) {
             await waitFor(async () => (await status.textContent()).includes('等待对应任务点结算'));
             assert(events.includes('ended:required'));

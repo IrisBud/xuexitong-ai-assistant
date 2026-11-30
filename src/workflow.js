@@ -816,7 +816,9 @@
                 // Apply preferences before a native play-button click: that click
                 // can start playback immediately and bypass the paused branch.
                 applyMediaRate(video);
+                const mediaEpoch = epoch;
                 if (P.mediaKind(video) !== 'audio' && await recoverVideoLine(video, `${task}/${currentCard}`)) return true;
+                if (mediaEpoch !== epoch || stopped || !automatic) return true;
                 startedVideos.add(video);
                 if (pageVideo !== video) {
                     pageVideo?.pause(); window.app?._detachVideoEvents?.();
@@ -842,7 +844,7 @@
                     finally { pagePlaying = false; }
                     if(playEpoch!==epoch)return true;
                 }
-                notify(`正在播放本页${label} ${view.videos.indexOf(pending) + 1}/${view.videos.length}，全部完成后再处理其他任务…`);
+                if (!stopped) notify(`正在播放本页${label} ${view.videos.indexOf(pending) + 1}/${view.videos.length}，全部完成后再处理其他任务…`);
             } else {
                 pending.container?.scrollIntoView({ block: 'center', behavior: 'auto' });
                 const agent = [...frames].find(([source, entry]) => entry.kind === 'video' && covers(pending, source, 'video'));
