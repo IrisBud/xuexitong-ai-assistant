@@ -15,7 +15,7 @@ wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.wri
 const media='data:audio/wav;base64,'+wav.toString('base64');
 const pendingIcon='<span class="ans-job-icon ans-job-video" aria-label="任务点未完成"></span>';
 const cases=[
-    {name:'adjacent-green-cards-then-pending-video'},
+    {name:'adjacent-green-cards-then-pending-video',loadingPlayer:true},
     {name:'cross-origin-optional-player-and-inline-check',cross:true,inline:true},
     {name:'green-arrives-during-optional-playback',turnsGreen:true},
     {name:'green-directory-but-media-job-announced',announced:true},
@@ -73,7 +73,12 @@ try {
                         '<iframe src="/work/late-check" style="width:850px;height:250px"></iframe></div>':'');
             } else if (url.pathname==='/ananas/modules/video/index.html') {
                 html='<video id="video_html5_api" muted controls src="'+media+'" style="width:790px;height:280px"></video>'+
-                    '<script>const player=document.querySelector("video");player.addEventListener("play",()=>__event("play:'+chapter+'"));player.addEventListener("ended",()=>__event("ended:'+chapter+'"));</script>';
+                    '<script>const player=document.querySelector("video");player.addEventListener("play",()=>__event("play:'+chapter+'"));player.addEventListener("ended",()=>__event("ended:'+chapter+'"));</script>'+
+                    (chapter===1&&spec.loadingPlayer?'<script src="/fixture/player-init.js"></script>':'');
+            } else if (url.pathname==='/fixture/player-init.js') {
+                return new Promise(resolve=>setTimeout(resolve,3500)).then(()=>route.fulfill({
+                    contentType:'application/javascript',body:'__event("player-parsed:1")'
+                }));
             } else if (url.pathname==='/work/late-check') {
                 return delayedQuiz(route);
             } else return route.fulfill({body:''});
@@ -100,6 +105,8 @@ try {
                 await waitForEvent(events,'play:2');
                 assert.equal(events.includes('play:0'),Boolean(spec.turnsGreen));
                 assert(!events.includes('play:1')&&!events.includes('ended:0'));
+                if (spec.loadingPlayer) assert(events.indexOf('player-parsed:1') > events.indexOf('chapter:1') &&
+                    events.indexOf('player-parsed:1') < events.indexOf('quiz-card'));
                 const expected=['chapter:1',...(spec.inline?[]:['quiz-card']),'quiz-ready','model','submit','chapter:2','play:2'];
                 assert.deepEqual(events.filter(event=>expected.includes(event)),expected);
             }

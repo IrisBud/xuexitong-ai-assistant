@@ -11372,17 +11372,19 @@ startxref
         }
         return false;
     }
-    function completedOptionalMedia(asset) {
+    function optionalMediaState(asset) {
         if (P.taskPoint(asset.container) !== 'optional' || P.taskPoint(asset.video) === 'required' ||
-            asset.frame?.getAttribute('jobid')) return false;
+            asset.frame?.getAttribute('jobid')) return 'ordinary';
         const active = catalogSnapshot().filter(entry => entry.node.classList.contains('posCatalog_active'));
-        if (active.length !== 1 || active[0].completion !== 'completed') return false;
-        // A placeholder iframe can precede its task icon. Wait for a real player
-        // or a fresh announcement from its authorized cross-origin worker.
-        if (asset.video) return asset.video.ownerDocument.readyState !== 'loading';
-        return [...frames].some(([source, entry]) => entry.kind === 'video' && covers(asset, source, 'video') &&
+        if (active.length !== 1 || active[0].completion !== 'completed') return 'ordinary';
+        // A visible player can precede a task icon or embedded question.
+        if (asset.container.ownerDocument.readyState === 'loading') return 'waiting';
+        if (asset.video) return asset.video.ownerDocument.readyState === 'loading' ? 'waiting' : 'skippable';
+        const ready = [...frames].some(([source, entry]) => entry.kind === 'video' && covers(asset, source, 'video') &&
             Date.now() - entry.seenAt < 4000);
+        return ready ? 'skippable' : 'waiting';
     }
+    function completedOptionalMedia(asset) { return optionalMediaState(asset) === 'skippable'; }
     function videoDone(asset) {
         if (skippedAssets.has(asset.id)) return true;
         try { if (Q.find(asset.win.document)) return false; } catch {}
@@ -11470,7 +11472,8 @@ startxref
     }
     function videoCandidate() {
         if (!coursePage() || !P || stepTransition) return null;
-        return pageInventory().videos.find(asset => !videoDone(asset))?.video || null;
+        const pending = pageInventory().videos.find(asset => !videoDone(asset));
+        return pending && optionalMediaState(pending) !== 'waiting' ? pending.video : null;
     }
     function blockPage(reason, timeout = 20000) {
         pageReviewNeeded = true; pageBlockedAt ||= Date.now();
@@ -11612,6 +11615,10 @@ startxref
         if (settleEndedVideos(view)) return true;
         const pending = view.videos.find(asset => !videoDone(asset));
         if (pending) {
+            if (optionalMediaState(pending) === 'waiting') {
+                pending.container.scrollIntoView({ block: 'center', behavior: 'auto' });
+                return blockPage('正在等待音视频组件加载，核对是否有任务点…', 90000);
+            }
             if(isTop&&globalThis.XxtCourseHub?.mediaGate(pending.video||pending.id))return true;
             activeKnowledgeTask={kind:'video',asset:pending};
             pageReviewNeeded = true;
@@ -12789,7 +12796,7 @@ startxref
             if (stepTransition) return;
             const view = pageInventory();
             const video = view.videos.find(asset => !videoDone(asset));
-            if (entry.kind === 'video' && (!video || !covers(video, source, 'video'))) return;
+            if (entry.kind === 'video' && (!video || optionalMediaState(video) === 'waiting' || !covers(video, source, 'video'))) return;
             if (entry.kind === 'document') {
                 if (video || pendingMediaStep(view)) return;
                 const file = view.documents.find(asset => !fileDone(asset));
