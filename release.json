@@ -1,13 +1,10 @@
 {
-  "version": "1.8.9",
-  "date": "2026-11-27",
+  "version": "1.8.13",
+  "date": "2026-11-30",
   "channel": "stable",
   "changes": [
-    "考试辅助可调节复查确定度阈值，默认 80%。",
-    "支持作者移到侧栏「更多」旁的爱心入口。",
-    "新增彩虹主题，顶部和侧栏按图标配色显示选中态，待机符号和支持作者爱心也采用彩虹配色。",
-    "修复 AI 主题装饰盖住右上角更新图标的问题。面板检查可切换到手册备用来源，油猴通过手册检查并从 GitHub Release 下载。",
-    "修复课程队列进入课程总目录后停住的问题，从已识别的目录打开原生小节入口。"
+    "修复同页选看音视频挡住必修任务的问题。脚本逐项核对任务标记，等待必修任务结算后继续检测。",
+    "切换小节或播放器重新加载时等待组件就绪，避免误播和错误的自动播放提示。"
   ],
   "repository": "https://github.com/IrisBud/xuexitong-ai-assistant",
   "download": "https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest/download/xuexitong-ai-assistant.user.js"
