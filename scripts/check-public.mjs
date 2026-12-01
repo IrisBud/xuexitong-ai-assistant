@@ -43,8 +43,11 @@ assert(readme.includes(`## 功能\n<!-- 功能核对版本：${version} -->`),'R
 assert(script.includes(`@version      ${version}`));assert(script.includes('@connect      *'));
 assert.equal(release.version,version);assert.deepEqual(JSON.parse(readFileSync(resolve(root,'dist/release.json'),'utf8')),release);
 const log=readFileSync(resolve(root,'CHANGELOG.md'),'utf8').replaceAll('\r\n','\n');
-const currentNotes='## '+release.version+' · '+release.date+'\n\n'+release.changes.map(text=>'- '+text).join('\n');
+assert(typeof release.summary==='string'&&/^\[[^\]\r\n]+\][^\r\n]+$/u.test(release.summary)&&release.summary.length<=120,'Give the release a short, categorized summary');
+const releaseTitle='**'+release.version+'：'+release.summary+'**';
+const currentNotes='## '+release.version+' · '+release.date+'\n\n'+releaseTitle+'\n\n'+release.changes.map(text=>'- '+text).join('\n');
 assert(log.includes(currentNotes+'\n'),'Use the same user-facing notes in the panel manifest and changelog');
+assert(readme.includes(releaseTitle),'Use the same release summary in the README');
 const copyPattern=/不能(?:证明|单独证明|代表|保证)|不(?:等同于|等于|代表|保证)|作者不对此负责/u;
 const publicCopy=['README.md','CHANGELOG.md','site/index.html',...paths.map(path=>relative(root,path).replaceAll('\\','/')).filter(path=>path.startsWith('site/guides/')&&path.endsWith('.html'))];
 for(const path of publicCopy){

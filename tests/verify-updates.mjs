@@ -21,6 +21,7 @@ try {
    window.GM_openInTab=(...args)=>window.__opened.push(args);
    window.GM_xmlhttpRequest=spec=>{
     window.__calls.push(spec);const data={version:scenario==='latest'?release.version:scenario==='downgrade'?'1.0.8':`${Number(release.version.split('.')[0])+1}.0.0`,date:'2026-10-18',changes:['仅此新版的变化','<img src=x onerror=alert(1)>']};
+    if(scenario==='fallback')data.summary='[章节] <img src=x onerror=alert(1)>';
     setTimeout(()=>{if(scenario==='failure'||scenario==='fallback'&&spec.url.includes('raw.githubusercontent.com'))spec.onerror();else spec.onload({status:200,finalUrl:scenario==='changed-origin'?'https://untrusted.invalid/manifest':spec.url,responseText:scenario==='invalid'?'not JSON':JSON.stringify(data)});window.__versionReplies++;},30);return {abort(){}};
    };
   },{scenario,release});
@@ -35,7 +36,9 @@ try {
   const install=section.locator('[data-update-install]');
   if(['latest','downgrade','failure','invalid','changed-origin','offline'].includes(scenario))assert.equal(await install.isVisible(),false,scenario);
   else {
-   assert(await install.isVisible());assert((await section.locator('[data-update-notes]').textContent()).includes(`${Number(release.version.split('.')[0])+1}.0.0`));
+   await install.waitFor({state:'visible'});
+   assert((await section.locator('[data-update-notes]').textContent()).includes(`${Number(release.version.split('.')[0])+1}.0.0`));
+   if(scenario==='fallback')assert.match(await section.locator('[data-update-notes] > strong').textContent(),/^\d+\.0\.0：\[章节\] <img/);
    assert.equal(await section.locator('[data-update-notes] img').count(),0,'Remote notes must be text');
    assert.match(await page.locator('[data-update-wait-hint]').textContent(),/1 分钟/);await install.click();assert.match(await status.textContent(),/保留页面等待/);assert.match(await status.textContent(),/确认窗口/);assert.equal(await page.evaluate(()=>window.__opened.length),1);
    const url=await page.evaluate(()=>window.__opened[0][0]);assert.equal(url,'https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest/download/xuexitong-ai-assistant.user.js');
@@ -59,10 +62,15 @@ try {
   if(scenario==='upgrade') {
    await page.evaluate(()=>{window.__store['xxt-update-wifi']=false;document.querySelector('[data-xxt-codex-panel]').remove();});
    await page.addScriptTag({content:bundle});await page.locator('[data-workspace-tab=more]').click();assert.equal(await section.getAttribute('open'),'');
-   assert.match(await section.locator('[data-update-notes]').textContent(),new RegExp(release.version.replaceAll('.','\\.')));
+   assert.equal(await section.locator('[data-update-notes] > strong').textContent(),release.version+'：'+release.summary);
+   assert.deepEqual(await section.locator('[data-update-notes] li').allTextContents(),release.changes);
    assert(!(await section.locator('[data-update-notes]').textContent()).includes('仅此新版的变化'));
    await section.evaluate(el=>el.scrollIntoView({block:'start'}));
    await page.locator('[data-xxt-codex-panel]').screenshot({path:resolve(out,'installed-latest-notes.png')});
+   await page.setViewportSize({width:390,height:844});
+   await section.locator('[data-update-notes] > strong').scrollIntoViewIfNeeded();
+   assert(await section.locator('[data-update-notes] > strong').isVisible());
+   await page.locator('[data-xxt-codex-panel]').screenshot({path:resolve(out,'installed-latest-notes-390.png')});
    await section.locator('[data-update-acknowledge]').click();assert.equal(await page.evaluate(()=>window.__store['xxt-update-notes-seen']),release.version);
   }
   results.push({scenario,status:await status.textContent(),calls:await page.evaluate(()=>window.__calls.length)});await page.close();

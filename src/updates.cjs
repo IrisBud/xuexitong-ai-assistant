@@ -16,8 +16,9 @@
     }
     function validate(value) {
         if (!value || !versionPattern.test(value.version) || !/^\d{4}-\d{2}-\d{2}$/.test(value.date) || !Array.isArray(value.changes) || value.changes.length<1 || value.changes.length>20 || value.changes.some(x=>typeof x!=='string'||!x.trim()||x.length>400)) throw new Error('更新信息格式无效');
+        const summary=typeof value.summary==='string'&&value.summary.length<=120?value.summary.trim():'';
         // Never accept executable content or a download URL from remote metadata.
-        return {version:value.version,date:value.date,changes:value.changes.slice()};
+        return {version:value.version,date:value.date,summary,changes:value.changes.slice()};
     }
     function network(nav) {
         if(nav.onLine===false) return {wifi:false,message:'当前离线，联网后再检查。'};
@@ -74,7 +75,17 @@
         const status=document.createElement('small'); status.setAttribute('role','status'); status.dataset.updateStatus='true';
         const latest=document.createElement('a');latest.href=latestUrl;latest.textContent='在 GitHub 查看最新版与更新内容';latest.target='_blank';latest.rel='noopener noreferrer';
         const notes=document.createElement('div'),notesTitle=document.createElement('strong'),list=document.createElement('ul'); notes.dataset.updateNotes='true'; notes.append(notesTitle,list);
-        function showNotes(data,prefix='本次更新') { notesTitle.textContent=`${prefix} · ${data.version}（${data.date}）`; list.replaceChildren(); for(const text of data.changes){const li=document.createElement('li');li.textContent=text;list.append(li);} }
+        function showNotes(data,prefix='本次更新') {
+            notesTitle.textContent=data.summary
+                ? `${data.version}：${data.summary}`
+                : `${prefix} · ${data.version}（${data.date}）`;
+            list.replaceChildren();
+            for(const text of data.changes){
+                const li=document.createElement('li');
+                li.textContent=text;
+                list.append(li);
+            }
+        }
         showNotes(release);
         const seen=GM_getValue('xxt-update-notes-seen',''); section.open=seen!==release.version;
         if(section.open) status.textContent=`当前版本 ${release.version}，本次更新内容如下。`;

@@ -1,3 +1,9 @@
+# 2026-12-01 · 1.8.15 模型目录复核
+
+重新查阅十家服务商的模型目录、改版或停用公告与推理设置，沿用 73 个对话 ID 和当前参数。Gemini 2.5 Pro 与 2.5 Flash 的迁移见 [Google 弃用公告](https://aistudio.google.com/docs/deprecations)。Kimi 的迁移范围见 [模型目录](https://platform.kimi.com/docs/models)。Claude 的目录、弃用和 effort 以 [官方文档](https://platform.claude.com/docs/en/build-with-claude/effort) 为准。
+
+部分 Google、Claude、Kimi 官方地址直连失败，使用可读的官方网页补查，中文 MiMo 旧接口地址只返回站点外壳，已另查 [英文 Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post)。模型访问权限、地域、独立关联公告和实际响应本轮未逐项实测。未调用模型。
+
 # 2026-12-01 · 1.8.14 模型目录复核
 
 重查十家服务商的官方目录、更新与下线公告及推理参数。Gemini 2.5 Pro 和 2.5 Flash 自今天起分别转到 3.8 Flash 和 3.5 Flash-Lite，并按新型号计费；快捷列表现提供替代型号，已有手填或保存的配置仍可编辑。Gemini 2.5 Flash-Lite 是另一个型号，照常列出。 [Google AI Studio 弃用公告](https://aistudio.google.com/docs/deprecations#gemini-25-models)

@@ -15,7 +15,8 @@
     const button=(text,parent,action)=>{const b=el('button',text,parent);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(e=>status(e.message));return b;};
     let host,body,optionsRoot,statusNode,queue=null,tab=null,control=null,busy=false,closed=false,booted=false,homeOpened=false,navigating=false,starting=false,catalogSignature='',menuSignature='',queueSignature='';
     let tabReady=typeof GM_getTab!=='function'||typeof GM_saveTab!=='function',selectionRead=false;
-    let directoryAttemptAt=0, directoryNotice;
+    const chapterListPath='/mooc2-ans/mycourse/studentcourse', entryTimeout=20000;
+    let directoryEntryState=null, directoryNotice;
     let pacingStart=0,restUntil=0,gapUntil=0,lastMedia=null,mediaGapArmed=false;
     const styles=el('style');styles.textContent=`
     [data-xxt-hub-hidden="true"]{display:none!important}
@@ -145,7 +146,16 @@
         const count=host.querySelector('[data-hub-count]');if(count)count.textContent='已选 '+selected.length+' / '+available.length+' 门';
         if(focusKey){const row=[...list.children].find(n=>n.dataset.hubCourse===focusKey);const target=focusAction?row?.querySelector('[data-hub-order="'+focusAction+'"]'):null;(target&&!target.disabled?target:row?.querySelector('input'))?.focus({preventScroll:true});}
     }
-    async function openQueueItem(){if(!valid()||queue.state!=='running')return;const item=queue.items[queue.index];const u=nativeUrl(item?.href);if(!u){hold('课程入口失效，请返回个人空间重选');return;}navigating=true;try{if(!await save())return;if(closed||!valid()||queue.state!=='running'||queue.items[queue.index]?.key!==u.key)return;location.assign(u.href);}finally{navigating=false;}}
+    async function openQueueItem(){
+        if(navigating||!valid()||queue.state!=='running')return;
+        const run=queue,index=queue.index,item=queue.items[index],target=nativeUrl(item.href);
+        navigating=true;
+        try{
+            if(!await save()||closed||queue!==run||queue.index!==index||queue.state!=='running'||!valid())return;
+            if(document.hidden){hold('请在前台继续课程队列');return;}
+            location.assign(target.href);
+        }finally{navigating=false;}
+    }
     async function beginQueue(){if(starting)return;if(!tab)throw Error(tabReady?'当前脚本管理器没有提供标签页存储，课程队列不可用。':'正在读取当前标签页，请稍后重试。');if(!account())throw Error('未读到可确认的当前账号标识，暂不启动跨课程队列。');const items=selected.map(k=>available.find(x=>x.key===k)).filter(Boolean);if(!items.length)throw Error('请先勾选课程。');starting=true;renderSelection();try{queue={v:1,account:account(),at:Date.now(),id:XxtCompat.randomUUID(),items,index:0,state:'running',reason:'',results:[]};await openQueueItem();}finally{starting=false;renderSelection();}}
     function renderQueue(){
         if(!host)return;const list=host.querySelector('[data-hub-queue]');if(!list)return;
@@ -216,40 +226,106 @@
         document.body.append(host);activate(0);syncPersonalTheme();renderSelection();renderQueue();
     }
     function homeEntry(){return[...document.querySelectorAll('.stuNavigationList a[href],#boxscrollleft a[href]')].find(a=>{try{const u=new URL(a.href),p=u.searchParams;return u.origin===location.origin&&/^\/mycourse\/studentstudy(?:Ajax)?$/.test(u.pathname)&&(p.get('courseId')||p.get('courseid')||'')+'/'+(p.get('clazzid')||p.get('clazzId')||'')===identity()&&visible(a);}catch{return false;}});}
-    function directoryEntry(){
-        const frame=document.querySelector('iframe#frame_content-zj');
-        if(!visible(frame))return null;
-        try {
-            const doc=frame.contentDocument,u=new URL(doc.URL),current=queue.items[queue.index];
-            if(u.origin!==location.origin||u.pathname!=='/mooc2-ans/mycourse/studentcourse'||
-               identity(u.searchParams)!==current.key||u.searchParams.get('cpi')!==current.cpi)return null;
-            const selector='#fanyaChapter .catalog_level .chapter_item[id^="cur"][onclick] > .catalog_title[role="link"] .newCatalog_name a.clicktitle';
-            return [...doc.querySelectorAll(selector)].find(link=>{
-                const row=link.closest('.chapter_item');
-                return /^\s*toOld\s*\(/.test(row.getAttribute('onclick'))&&!link.closest('[aria-disabled="true"],[disabled]')&&visible(link);
-            })||null;
-        } catch {return null;}
+    function nativeChapterTab(){
+        const matches=[...document.querySelectorAll('a[data-url],a[dataurl],.stuNavigationList a[href],#boxscrollleft a[href]')].filter(node=>{
+            if(!visible(node)||node.closest('[data-xxt-hub],[aria-disabled="true"],[disabled]'))return false;
+            const label=(node.querySelector('h3')?.textContent||node.textContent).replace(/[\uE000-\uF8FF]/g,'').trim();
+            if(label!=='章节'&&node.title.trim()!=='章节')return false;
+            try{
+                const url=new URL(node.getAttribute('data-url')||node.getAttribute('dataurl')||node.href,location.href);
+                return url.origin===location.origin&&url.pathname===chapterListPath;
+            }catch{return false;}
+        });
+        return matches.length===1?matches[0]:null;
     }
-    function pauseDirectory(message){
-        hold(message);
+    function chapterListLoading(){
+        return [...document.querySelectorAll('iframe')].some(frame=>{
+            if(!visible(frame)||!frame.getAttribute('src'))return false;
+            return isCurrentChapterList(frame.getAttribute('src'));
+        });
+    }
+    function isCurrentChapterList(value){
+        const item=queue.items[queue.index];
+        try{
+            const url=new URL(value,location.href);
+            return url.origin===location.origin&&url.pathname===chapterListPath&&
+                identity(url.searchParams)===item.key&&url.searchParams.get('cpi')===item.cpi;
+        }catch{return false;}
+    }
+    function chapterDirectory(){
+        for(const frame of document.querySelectorAll('iframe')){
+            if(!visible(frame))continue;
+            const doc=frame.contentDocument;
+            if(doc&&isCurrentChapterList(doc.URL))return doc;
+        }
+        return null;
+    }
+    function chapterLink(doc){
+        const rows=doc.querySelectorAll('#fanyaChapter .chapter_item[id^="cur"][onclick]');
+        const entries=[];
+        for(const row of rows){
+            if(!/^\s*toOld\s*\(/.test(row.getAttribute('onclick')))continue;
+            const link=row.querySelector(':scope > .catalog_title[role="link"] .newCatalog_name a.clicktitle');
+            if(!visible(link)||link.closest('[aria-disabled="true"],[disabled],.lock,.locked')||link.target==='_blank')continue;
+            const pending=row.querySelector(':scope > .catalog_title .orangeNew');
+            const complete=row.querySelector(':scope > .catalog_title .icon_Completed');
+            entries.push({link,rank:pending&&Number(pending.textContent.trim())>0?0:complete?2:1});
+        }
+        return (entries.find(entry=>entry.rank===0)||entries.find(entry=>entry.rank===1)||entries[0])?.link;
+    }
+    function showDirectoryNotice(message){
         if(!directoryNotice){
             directoryNotice=el('aside',undefined,document.body);
-            directoryNotice.setAttribute('role','status');directoryNotice.dataset.hubDirectoryNotice='true';
+            directoryNotice.dataset.hubDirectoryNotice='true';
             directoryNotice.style.cssText='position:fixed;right:16px;bottom:16px;z-index:2147483646;max-width:min(380px,calc(100vw - 32px));box-sizing:border-box;padding:12px 16px;border-radius:12px;background:#19283d;color:#f4f6fb;font:14px/1.55 system-ui,sans-serif';
+            el('div',undefined,directoryNotice).setAttribute('role','status');
+            button('继续队列',directoryNotice,async()=>{
+                if(navigating||!matches()||queue.state!=='paused')return;
+                if(document.hidden){showDirectoryNotice('请将课程页放到前台后继续。');return;}
+                directoryEntryState=null;
+                queue.state='running';queue.reason='';
+                navigating=true;
+                try{await save();}finally{navigating=false;}
+                if(queue.state==='running')void pump();
+                else if(queue.state==='paused')showDirectoryNotice('队列保存未确认，请手动重试。');
+            }).dataset.hubDirectoryResume='true';
+            button('停止队列',directoryNotice,()=>{cancel();directoryNotice.remove();directoryNotice=null;});
         }
-        directoryNotice.textContent=message;
+        const label=directoryNotice.firstElementChild;
+        if(label.textContent!==message)label.textContent=message;
+        directoryNotice.querySelector('[data-hub-directory-resume]').hidden=queue?.state!=='paused';
     }
     function enterDirectoryChapter(){
-        if(!matches()||document.hidden){pauseDirectory('课程队列已暂停。请在前台打开该课程的具体小节，再点「继续队列」。');return;}
+        if(!matches()||document.hidden){
+            hold('请在前台确认当前课程后继续');
+            showDirectoryNotice('课程队列已暂停。请回到前台并核对课程后，点击「继续队列」。');
+            return;
+        }
         const now=Date.now();
-        if(!directoryAttemptAt)directoryAttemptAt=now;
-        if(now-directoryAttemptAt>=20000){pauseDirectory('未能从课程目录进入小节。请手动打开一个小节，再点「继续队列」。');return;}
-        if(homeOpened)return;
-        const link=directoryEntry();
-        if(!link)return;
-        homeOpened=true;
-        directoryAttemptAt=now;
-        link.click();
+        directoryEntryState??={phase:'menu',at:now,expanded:false};
+        const entry=directoryEntryState;
+        const advance=phase=>{entry.phase=phase;entry.at=now;};
+        if(now-entry.at>=entryTimeout){
+            const message={menu:'未找到当前课程的「章节」入口。',catalog:'未能在课程目录找到可打开的小节。',study:'已点击小节，但学习页未打开。'}[entry.phase];
+            hold(message);
+            showDirectoryNotice(message+'可点击「继续队列」重试，或手动打开小节后继续。');
+            return;
+        }
+        if(entry.phase==='study')return;
+        const doc=chapterDirectory();
+        if(doc||chapterListLoading()){
+            if(entry.phase==='menu')advance('catalog');
+        }else if(entry.phase==='menu'){
+            const tab=nativeChapterTab();
+            if(tab){advance('catalog');tab.click();}
+        }
+        if(doc){
+            const expand=[...doc.querySelectorAll('a,button,[role="button"]')].find(node=>visible(node)&&node.textContent.trim()==='展开全部章节');
+            if(expand&&!entry.expanded){entry.expanded=true;expand.click();return;}
+            const link=chapterLink(doc);
+            if(link){advance('study');showDirectoryNotice('正在打开学习小节…');link.click();return;}
+        }
+        showDirectoryNotice(entry.phase==='menu'?'正在查找「章节」入口…':'正在等待章节目录…');
     }
     function mountStudy(panel){if(host)return;host=el('section');host.dataset.xxtHub='true';const details=el('details',undefined,host);el('summary','待刷列表与章节目录',details);const actions=el('div',undefined,details);button('开始 / 继续',actions,()=>{if(restUntil>Date.now())throw Error('仍在休息中，请稍后继续。');if(!control?.canStart())throw Error('请先结束夜间休息、人工验证或预览。');pacingStart=Date.now();return control.start();}).dataset.xxtStartUpdate='true';button('暂停',actions,()=>{control?.stop();hold('手动暂停');status('已暂停，点击开始可继续。');});const skip=button('跳过当前任务',actions,()=>{control.skipTask();refreshTaskSkip();});skip.dataset.hubSkipTask='true';skip.disabled=true;skip.title='跳过正在处理的音视频或资料，保留待复核。';button('跳过当前章节',actions,async()=>{if(!control)throw Error('当前页面没有可用章节控制。');await control.skip();});const search=el('input',undefined,details);search.type='search';search.placeholder='搜索章节';search.setAttribute('aria-label','搜索章节');search.dataset.hubSearch='true';const only=el('label',undefined,details),check=el('input',undefined,only);check.type='checkbox';check.dataset.hubPending='true';only.append(document.createTextNode(' 只看未完成 / 待核对'));const list=el('ol',undefined,details);list.dataset.hubCatalog='true';search.oninput=()=>{catalogSignature='';renderCatalog();};check.onchange=()=>{catalogSignature='';renderCatalog();};statusNode=el('p','目录标记来自平台；任务点状态请查看平台目录。',details);statusNode.setAttribute('role','status');addQueue(host);options(host);if(globalThis.XxtPanelLayout)globalThis.XxtPanelLayout.placeHub(panel,host);else (panel.querySelector('.xxt-body')||panel).append(host);renderCatalog();renderQueue();}
     function catalog(){return control?.catalog?.()||[];}
@@ -271,7 +347,12 @@
         busy=true;
         try {
             applyOptions();publish();mountPersonal();syncPersonalTheme();renderSelection();renderMenus();defaults();renderCatalog();renderQueue();refreshTaskSkip();
-            if(!topPage||queue?.state!=='running')return;
+            if(!topPage)return;
+            if(directoryPage&&queue?.state==='paused'&&matches()){
+                showDirectoryNotice(queue.reason||'课程队列已暂停。');
+                return;
+            }
+            if(queue?.state!=='running')return;
             if(!valid()){hold(queueProblem());control?.stop();return;}
             if(control&&!matches()){hold('当前课程不属于队列当前位置，请手动继续');control.stop();return;}
             if(control&&!booted){
@@ -285,6 +366,12 @@
                 if(!matches()||document.hidden){hold('请核对课程后手动进入学习页');return;}
                 homeOpened=true;location.assign(entry.href);
             }
+        } catch(error){
+            if(queue?.state==='running'){
+                hold('课程队列启动失败，请手动继续');
+                if(directoryPage&&matches())showDirectoryNotice(queue.reason);
+                else status(queue.reason);
+            }else status(error.message);
         } finally{busy=false;}
     }
     document.addEventListener('xxt-theme-changed',syncPersonalTheme);
