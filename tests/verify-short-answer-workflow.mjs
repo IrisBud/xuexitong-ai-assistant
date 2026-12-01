@@ -93,7 +93,7 @@ async function run(mode){
   }else await page.waitForFunction(()=>__counts.next===1,null,{timeout:20000}).catch(async error=>{console.log(mode,await page.locator('pre').textContent());throw error;});
  }
  const result=await page.evaluate(()=>({counts:__counts,payload:__payload.map(q=>({id:q.id,type:q.type,slots:q.slots})),
-  values:[...document.querySelectorAll('textarea')].map(field=>field.value),choices:document.querySelectorAll('.check_answer').length,
+  values:[...document.querySelectorAll('main textarea[id^="answerFixture"]')].map(field=>field.value),choices:document.querySelectorAll('.check_answer').length,
   ledger:Object.entries(__gm).filter(([key])=>key.startsWith('xxt-skipped:')).flatMap(([,value])=>value),
   saved:Object.entries(__gm).filter(([key])=>key.startsWith('xxt-saved-quizzes:')).flatMap(([,value])=>value),
   batches:__batches.map(b=>({ids:b.questions.map(q=>q.id),textLengths:b.questions.map(q=>q.text.length),containsFullReading:b.containsFullReading})),

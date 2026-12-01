@@ -37,7 +37,7 @@ files.splice(files.indexOf('src/theme.js'),0,'src/programming-code.cjs','src/hom
 files.splice(files.indexOf('src/theme.js'),0,'src/panel-motion.js');
 files.splice(files.indexOf('src/theme.js'),0,'vendor/exam-pdf/pdf-text.js','src/exam-knowledge.js','src/exam-ui.js');
 files.splice(files.indexOf('src/workflow.js'),0,'src/homework-dom.js','src/homework-runtime.js');
-files.splice(files.indexOf('src/workflow.js'),0,'src/course-hub.js','src/course-discussion.js');
+files.splice(files.indexOf('src/workflow.js'),0,'src/course-directory.js','src/course-hub.js','src/course-discussion.js');
 files.splice(files.indexOf('src/workflow.js'),0,'src/exam-dom.js','src/exam-runtime.js');
 const startup = ['src/platform.cjs','vendor/noble-sha256.cjs','src/compat.cjs','src/bootstrap.js'].map(path=>readFileSync(resolve(root,path),'utf8')).join('\n');
 const content = header + '(() => { const module = undefined, exports = undefined, define = undefined;\n' + `globalThis.XxtRelease = ${JSON.stringify(release)};\n` + startup + '\nif (!XxtStartup.prepare()) return;\ntry {\n' + themeAssetCode() + fontDependenciesCode() + files.map(path=>readFileSync(resolve(root,path),'utf8')).join('\n') + '\n} catch (error) { XxtStartup.fail(error); }\n})();\n';

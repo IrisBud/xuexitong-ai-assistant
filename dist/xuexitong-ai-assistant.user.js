@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.15
+// @version      1.8.16
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.15","date":"2026-12-01","channel":"stable","summary":"[课程]修复队列卡在「任务」页","changes":["从个人空间开始课程队列后，若课程默认打开「任务」，助手会切到「章节」，等目录加载后优先打开还有任务点的小节。","目录或小节打不开时，队列会提示卡在哪一步，可以在当前页重试或停止。","面板、README、更新日志和新版 Release 的更新说明先显示加粗摘要，再列出详细变化。"]};
+globalThis.XxtRelease = {"version":"1.8.16","date":"2026-12-02","channel":"candidate","summary":"[课程]修复队列卡在「章节」目录","changes":["课程队列进入「章节」后，现在能识别部分课程中独立加载的目录，并打开还有任务点的小节。","识别学习通新版目录的绿勾和待办数字。从已有进度继续时，优先进入明确还有任务点的小节。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -5776,7 +5776,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-01', release = '1.8.15';
+    const verifiedAt = '2026-12-02', release = '1.8.16';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },
@@ -9433,6 +9433,96 @@ startxref
  window.addEventListener('pagehide',()=>{disposed=true;observer.disconnect();clearInterval(monitor);stop('页面已离开。');},{once:true});
 })();
 
+/* The course shell and the chapter iframe may have different effective DOM origins. */
+(() => {
+    'use strict';
+    const shellPath='/mooc2-ans/mycourse/stu';
+    const listPath='/mooc2-ans/mycourse/studentcourse';
+    const channel='xxt-course-directory-v1';
+    const ticketPattern=/^[a-f0-9-]{36}$/i;
+    const chapterPattern=/^cur\d+$/;
+
+    function scope(url){
+        const p=url.searchParams;
+        const course=p.get('courseid')||p.get('courseId');
+        const clazz=p.get('clazzid')||p.get('clazzId');
+        const cpi=p.get('cpi');
+        return course&&clazz&&cpi?{key:course+'/'+clazz,cpi}:null;
+    }
+
+    function visible(node){
+        return !!node?.isConnected&&!node.closest('[hidden],[aria-hidden="true"]')&&node.getClientRects().length>0;
+    }
+
+    function pick(doc,allowExpand){
+        const root=doc.querySelector('#fanyaChapter');
+        if(!visible(root))return null;
+        if(allowExpand){
+            const toggle=[...root.querySelectorAll('a,button,[role="button"]')].find(node=>
+                visible(node)&&!node.closest('[disabled],[aria-disabled="true"]')&&node.textContent.trim()==='展开全部章节');
+            if(toggle)return {action:'expand',node:toggle};
+        }
+        let pending,unknown,completed;
+        for(const row of root.querySelectorAll('.chapter_item[id^="cur"][onclick]')){
+            if(!chapterPattern.test(row.id)||!/^\s*toOld\s*\(/.test(row.getAttribute('onclick')))continue;
+            const node=row.querySelector(':scope > .catalog_title[role="link"] .newCatalog_name a.clicktitle');
+            if(!visible(node)||node.closest('[aria-disabled="true"],[disabled],.lock,.locked')||node.target==='_blank')continue;
+            const title=node.closest('.catalog_title');
+            const count=title.querySelector('.knowledgeJobCount .catalog_points_yi,.orangeNew')?.textContent.trim()||'';
+            const entry={action:'open',chapter:row.id,node};
+            if(/^\d+$/.test(count)&&Number(count)>0)pending??=entry;
+            else if(title.querySelector('.catalog_state.icon_yiwanc,.icon_Completed'))completed??=entry;
+            else unknown??=entry;
+        }
+        return pending||unknown||completed||null;
+    }
+
+    function isOffer(data){
+        return data?.channel===channel&&data.type==='offer'&&(
+            data.action==='empty'||data.action==='expand'||
+            data.action==='open'&&typeof data.chapter==='string'&&chapterPattern.test(data.chapter)
+        );
+    }
+
+    function installFrame(){
+        if(window===window.top||window.parent!==window.top)return;
+        const here=new URL(location.href);
+        if(here.pathname!==listPath||!XxtPlatform.isCourseUrl(here.href)||!document.referrer)return;
+        const shell=new URL(document.referrer);
+        const current=scope(here),expected=scope(shell);
+        if(shell.origin!==here.origin||shell.pathname!==shellPath||!current||
+            current.key!==expected?.key||current.cpi!==expected.cpi)return;
+
+        let offer=null,consumed='';
+        window.addEventListener('message',event=>{
+            const data=event.data;
+            if(event.source!==window.parent||event.origin!==shell.origin||document.hidden||
+                data?.channel!==channel||typeof data.ticket!=='string'||!ticketPattern.test(data.ticket)||
+                data.key!==current.key||data.cpi!==current.cpi||data.ticket===consumed)return;
+
+            const allowExpand=data.allowExpand===true;
+            if(data.type==='probe'){
+                const entry=pick(document,allowExpand);
+                offer=entry&&{...entry,ticket:data.ticket,at:Date.now(),allowExpand};
+                window.parent.postMessage({channel,type:'offer',ticket:data.ticket,
+                    action:entry?.action||'empty',chapter:entry?.chapter},shell.origin);
+                return;
+            }
+            if(data.type!=='activate'||offer?.ticket!==data.ticket||offer.action!==data.action||
+                offer.chapter!==data.chapter||Date.now()-offer.at>4000)return;
+
+            const selected=pick(document,offer.allowExpand);
+            if(selected?.node!==offer.node||selected.chapter!==offer.chapter)return;
+            consumed=data.ticket;
+            offer=null;
+            selected.node.click();
+        });
+    }
+
+    globalThis.XxtCourseDirectory={shellPath,listPath,channel,scope,pick,isOffer};
+    installFrame();
+})();
+
 /* Course entry and queue. Native links only; completion always comes from the platform. */
 (() => {
     'use strict';
@@ -9440,7 +9530,8 @@ startxref
     const read=(key,fallback)=>GM_getValue('xxt-hub-'+key,fallback),write=(key,value)=>GM_setValue('xxt-hub-'+key,value);
     const topPage=window===window.top,personal=XxtPlatform.isTrustedUrl(location.href)&&(/^https:\/\/i\.chaoxing\.com\/(?:base\/?)?$/.test(location.origin+location.pathname)||XxtPlatform.isSchoolUrl(location.href)&&/^\/(?:base\/?)?$/.test(location.pathname));
     const listPage=/^\/visit\/interaction$/.test(location.pathname)&&XxtPlatform.isCourseUrl(location.href);
-    const directoryPage=topPage&&location.pathname==='/mooc2-ans/mycourse/stu'&&XxtPlatform.isCourseUrl(location.href);
+    const directory=XxtCourseDirectory;
+    const directoryPage=topPage&&location.pathname===directory.shellPath&&XxtPlatform.isCourseUrl(location.href);
     const nativeUrl=value=>{try{const u=new URL(value,location.href);if(!XxtPlatform.isCourseUrl(u.href)||!/^\/visit\/stucoursemiddle$/.test(u.pathname))return null;const course=u.searchParams.get('courseid'),clazz=u.searchParams.get('clazzid'),cpi=u.searchParams.get('cpi');return course&&clazz&&cpi?{href:u.href,key:course+'/'+clazz,course,clazz,cpi}:null;}catch{return null;}};
 
     const identity=(p=new URLSearchParams(location.search))=>(p.get('courseId')||p.get('courseid')||'')+'/'+(p.get('clazzid')||p.get('clazzId')||'');
@@ -9450,7 +9541,7 @@ startxref
     const button=(text,parent,action)=>{const b=el('button',text,parent);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(e=>status(e.message));return b;};
     let host,body,optionsRoot,statusNode,queue=null,tab=null,control=null,busy=false,closed=false,booted=false,homeOpened=false,navigating=false,starting=false,catalogSignature='',menuSignature='',queueSignature='';
     let tabReady=typeof GM_getTab!=='function'||typeof GM_saveTab!=='function',selectionRead=false;
-    const chapterListPath='/mooc2-ans/mycourse/studentcourse', entryTimeout=20000;
+    const entryTimeout=20000;
     let directoryEntryState=null, directoryNotice;
     let pacingStart=0,restUntil=0,gapUntil=0,lastMedia=null,mediaGapArmed=false;
     const styles=el('style');styles.textContent=`
@@ -9668,46 +9759,49 @@ startxref
             if(label!=='章节'&&node.title.trim()!=='章节')return false;
             try{
                 const url=new URL(node.getAttribute('data-url')||node.getAttribute('dataurl')||node.href,location.href);
-                return url.origin===location.origin&&url.pathname===chapterListPath;
+                return url.origin===location.origin&&url.pathname===directory.listPath;
             }catch{return false;}
         });
         return matches.length===1?matches[0]:null;
-    }
-    function chapterListLoading(){
-        return [...document.querySelectorAll('iframe')].some(frame=>{
-            if(!visible(frame)||!frame.getAttribute('src'))return false;
-            return isCurrentChapterList(frame.getAttribute('src'));
-        });
     }
     function isCurrentChapterList(value){
         const item=queue.items[queue.index];
         try{
             const url=new URL(value,location.href);
-            return url.origin===location.origin&&url.pathname===chapterListPath&&
-                identity(url.searchParams)===item.key&&url.searchParams.get('cpi')===item.cpi;
+            const scope=directory.scope(url);
+            return url.origin===location.origin&&url.pathname===directory.listPath&&
+                scope?.key===item.key&&scope.cpi===item.cpi;
         }catch{return false;}
     }
-    function chapterDirectory(){
-        for(const frame of document.querySelectorAll('iframe')){
-            if(!visible(frame))continue;
-            const doc=frame.contentDocument;
-            if(doc&&isCurrentChapterList(doc.URL))return doc;
-        }
-        return null;
+    function chapterFrame(){
+        const frames=[...document.querySelectorAll('iframe[src]')].filter(frame=>
+            visible(frame)&&isCurrentChapterList(frame.getAttribute('src')));
+        return frames.find(frame=>frame.id==='frame_content-zj')||(frames.length===1?frames[0]:null);
     }
-    function chapterLink(doc){
-        const rows=doc.querySelectorAll('#fanyaChapter .chapter_item[id^="cur"][onclick]');
-        const entries=[];
-        for(const row of rows){
-            if(!/^\s*toOld\s*\(/.test(row.getAttribute('onclick')))continue;
-            const link=row.querySelector(':scope > .catalog_title[role="link"] .newCatalog_name a.clicktitle');
-            if(!visible(link)||link.closest('[aria-disabled="true"],[disabled],.lock,.locked')||link.target==='_blank')continue;
-            const pending=row.querySelector(':scope > .catalog_title .orangeNew');
-            const complete=row.querySelector(':scope > .catalog_title .icon_Completed');
-            entries.push({link,rank:pending&&Number(pending.textContent.trim())>0?0:complete?2:1});
-        }
-        return (entries.find(entry=>entry.rank===0)||entries.find(entry=>entry.rank===1)||entries[0])?.link;
+    function signalChapterFrame(frame,type,fields={}){
+        const {key,cpi}=queue.items[queue.index];
+        frame.contentWindow?.postMessage({channel:directory.channel,type,key,cpi,...fields},location.origin);
     }
+    function openingChapter(entry){
+        entry.phase='study';
+        entry.at=Date.now();
+        showDirectoryNotice('正在打开学习小节…');
+    }
+    function receiveChapterOffer(event){
+        const entry=directoryEntryState,data=event.data;
+        if(closed||navigating||document.hidden||queue?.state!=='running'||entry?.phase!=='catalog'||
+            Date.now()-entry.at>=entryTimeout||!matches()||event.origin!==location.origin||
+            !directory.isOffer(data)||data.ticket!==entry.ticket)return;
+        const frame=chapterFrame();
+        if(!frame||frame!==entry.frame||event.source!==frame.contentWindow)return;
+        entry.responded=true;
+        if(data.action==='empty'||(data.action==='expand'&&entry.expanded))return;
+        if(data.action==='expand')entry.expanded=true;
+        else openingChapter(entry);
+        signalChapterFrame(frame,'activate',{ticket:entry.ticket,action:data.action,chapter:data.chapter});
+        entry.ticket='';
+    }
+    if(directoryPage)window.addEventListener('message',receiveChapterOffer);
     function showDirectoryNotice(message){
         if(!directoryNotice){
             directoryNotice=el('aside',undefined,document.body);
@@ -9737,28 +9831,37 @@ startxref
             return;
         }
         const now=Date.now();
-        directoryEntryState??={phase:'menu',at:now,expanded:false};
+        directoryEntryState??={phase:'menu',at:now,expanded:false,frame:null,ticket:'',responded:false};
         const entry=directoryEntryState;
         const advance=phase=>{entry.phase=phase;entry.at=now;};
         if(now-entry.at>=entryTimeout){
-            const message={menu:'未找到当前课程的「章节」入口。',catalog:'未能在课程目录找到可打开的小节。',study:'已点击小节，但学习页未打开。'}[entry.phase];
+            const catalogMessage=entry.ticket&&!entry.responded?'章节目录已加载，但还没有收到小节信息。':'未能在课程目录找到可打开的小节。';
+            const message={menu:'未找到当前课程的「章节」入口。',catalog:catalogMessage,study:'已点击小节，但学习页未打开。'}[entry.phase];
             hold(message);
             showDirectoryNotice(message+'可点击「继续队列」重试，或手动打开小节后继续。');
             return;
         }
         if(entry.phase==='study')return;
-        const doc=chapterDirectory();
-        if(doc||chapterListLoading()){
+        const frame=chapterFrame();
+        if(frame){
             if(entry.phase==='menu')advance('catalog');
+            const doc=frame.contentDocument;
+            if(doc&&isCurrentChapterList(doc.URL)){
+                const target=directory.pick(doc,!entry.expanded);
+                if(target){
+                    if(target.action==='expand')entry.expanded=true;
+                    else openingChapter(entry);
+                    target.node.click();
+                    return;
+                }
+            }else{
+                if(entry.frame!==frame){entry.frame=frame;entry.ticket='';entry.responded=false;}
+                entry.ticket||=XxtCompat.randomUUID();
+                signalChapterFrame(frame,'probe',{ticket:entry.ticket,allowExpand:!entry.expanded});
+            }
         }else if(entry.phase==='menu'){
             const tab=nativeChapterTab();
             if(tab){advance('catalog');tab.click();}
-        }
-        if(doc){
-            const expand=[...doc.querySelectorAll('a,button,[role="button"]')].find(node=>visible(node)&&node.textContent.trim()==='展开全部章节');
-            if(expand&&!entry.expanded){entry.expanded=true;expand.click();return;}
-            const link=chapterLink(doc);
-            if(link){advance('study');showDirectoryNotice('正在打开学习小节…');link.click();return;}
         }
         showDirectoryNotice(entry.phase==='menu'?'正在查找「章节」入口…':'正在等待章节目录…');
     }
