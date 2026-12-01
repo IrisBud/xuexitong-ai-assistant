@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.14","date":"2026-12-01","channel":"candidate","changes":["章节、作业或考试遇到未适配的题目时，可以从面板复制或下载结构报告，到 GitHub 反馈。","每次打开学习页后，第一次点开始按钮会顺手查一次更新。发现新版时，面板顶部照常提醒。","历版更新日志改用用户看得懂的说法，先讲新增了什么、修复了什么。"]};
+globalThis.XxtRelease = {"version":"1.8.14","date":"2026-12-01","channel":"stable","changes":["章节、作业或考试遇到未适配的题目时，可以从面板复制或下载结构报告，到 GitHub 反馈。","每次打开学习页后，第一次点开始按钮会顺手查一次更新。发现新版时，面板顶部照常提醒。","历版更新日志改用用户看得懂的说法，先讲新增了什么、修复了什么。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
