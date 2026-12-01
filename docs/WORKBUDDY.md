@@ -61,7 +61,7 @@ npm run start:codebuddy
 3. 默认协议为“本地 CodeBuddy / WorkBuddy”，Base URL 为 `http://127.0.0.1:18764`。
 4. 打开 `src/local/codebuddy-token.txt`，复制完整连接码到“API Key / 本地连接码”。不要填写 WorkBuddy 密码、Cookie 或第三方 API Key。
 5. 用途先选“文字题”，保存设置，再点“测试 AI”。本地服务健康检查之后，还会让模型实际回答一题随机计算；只启动了服务不会被当成文字验证成功。
-6. 需要图片时，再设为“文字题＋图片题”并测试。图片使用随机数字图单独验证，文字通过不代表图片也支持。也可继续用原有其他服务商处理图片。
+6. 需要图片时，再设为“文字题＋图片题”并测试。图片用途使用随机数字图单独测试。也可继续用原有其他服务商处理图片。
 
 测试和答题可能消耗账号积分。“停止”会取消正在等待的模型请求；已经发生的计费是否退还由官方决定。文字与图片分别报告测试结果，图片失败不覆盖文字成功。CodeBuddy 不会被错误显示为 GPT 角色主题，原外观选择保留。
 
@@ -82,6 +82,6 @@ npm run start:codebuddy
 
 ## 验证范围
 
-隔离浏览器回归使用模拟课程和部分模拟响应。另用一个本人登录的国内站账号，通过真实官方 CLI、本地服务和测试版面板完成合成文字、图片测试，并在 WorkBuddy 明细核对到 CLI 的基础积分消耗；该账号的奖励积分没有实际扣减验收。上述结果不代表其他账号权限，也不代表真实课程填写、提交、任务点或实际成绩已经验证。
+隔离浏览器回归使用模拟课程和部分模拟响应。另用一个本人登录的国内站账号，通过真实官方 CLI、本地服务和测试版面板完成合成文字、图片测试，并在 WorkBuddy 明细核对到 CLI 的基础积分消耗；该账号的奖励积分没有实际扣减验收。其他账号权限与课程的填写、提交、任务点和成绩待实测。
 
 官方参考：[安装和登录](https://www.codebuddy.cn/docs/cli/quickstart)、[非交互调用与图片输入](https://www.codebuddy.cn/docs/cli/headless)、[配置目录](https://www.codebuddy.cn/docs/cli/env-vars)、[同账号积分共享](https://www.codebuddy.cn/docs/ide/Account/pricing)、[WorkBuddy用量查询](https://www.codebuddy.cn/docs/workbuddy/Usage)。

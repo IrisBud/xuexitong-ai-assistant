@@ -294,7 +294,7 @@
         const statusObserver=new MutationObserver(updateStatus);statusObserver.observe(output,{subtree:true,childList:true,characterData:true});updateStatus();
         const updateWarning=()=>{const seconds=Math.ceil((warningUntil-Date.now())/1000);apiWarning.hidden=seconds<=0;if(seconds<=0){clearInterval(warningTimer);warningTimer=null;return;}warningTime.textContent=`（${seconds}s 后自动关闭）`;};
         status.showApiFailure=(until,wasAutomatic)=>{if(until<=Date.now())return;warningUntil=until;warningText.textContent=wasAutomatic?
-            '本次未能取得可用的 AI 答案，请检查接口、模型和余额后重试。脚本仍会按原设置重试或记录跳过题目，继续其余可处理任务；跳过不代表完成。':
+            '本次未能取得可用的 AI 答案，请检查接口、模型和余额后重试。脚本仍会按原设置重试或记录跳过题目，继续其余可处理任务；':
             '本次 AI 调用未成功，请检查接口地址、模型、密钥和余额后重试。';updateWarning();if(!warningTimer)warningTimer=setInterval(updateWarning,1000);};
         document.addEventListener('visibilitychange',updateWarning);
         window.addEventListener('pagehide',()=>{statusObserver.disconnect();clearInterval(warningTimer);document.removeEventListener('visibilitychange',updateWarning);},{once:true});

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {chromium} from './browser-runtime.mjs';
 const root=resolve(import.meta.dirname,'..'),out=resolve(root,'artifacts/updates');await mkdir(out,{recursive:true});
 const release=JSON.parse(await readFile(resolve(root,'src/release.json'),'utf8')),bundle=await readFile(resolve(root,'dist/xuexitong-ai-assistant.user.js'),'utf8');
-const browser=await chromium.launchPersistentContext(resolve(out,'profile'),{channel:process.env.XXT_BROWSER_CHANNEL||'chrome',headless:true,viewport:{width:1100,height:1050}});
+const browser=await chromium.launchPersistentContext(resolve(out,'profile'),{channel:process.env.XXT_BROWSER_CHANNEL||'chrome',headless:true,viewport:{width:1100,height:1050},fixtureUpdates:true});
 const results=[];
 try {
  for(const scenario of ['unknown','cellular','wifi','disabled','offline','online-unknown','latest','downgrade','failure','invalid','changed-origin','fallback','upgrade']) {

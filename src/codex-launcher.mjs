@@ -139,7 +139,7 @@ export async function configureLauncher({preferencesPath,input=process.stdin,out
         const models=await discover({binary:env.XXT_CODEX_BIN||'codex',signal:controller.signal});
         let previous={};
         try{const saved=JSON.parse(await readFile(preferencesPath,'utf8'));if(saved&&typeof saved==='object') previous=saved;}catch{}
-        output.write('目录可能来自 CLI 缓存；可选择不等于账号调用权限已验证。\n');
+        output.write('目录可能来自 CLI 缓存；实际账号权限请在调用时核对。\n');
         const settings=await chooseSettings(models,{previous,env,signal:controller.signal,menu:(title,choices,options)=>menu(title,choices,{...options,input,output})});
         if(controller.signal.aborted) throw new MenuCancelled();
         try {

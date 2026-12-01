@@ -43,7 +43,7 @@
             onabort:()=>reject(Error('更新检查已取消'))
         }));
     }
-    function create({bannerHost} = {}) {
+    function create({bannerHost, startHost} = {}) {
         const banner=document.createElement('aside');banner.className='xxt-update-banner';banner.dataset.updateBanner='true';banner.hidden=true;
         const bannerText=document.createElement('strong'),bannerActions=document.createElement('div');bannerText.setAttribute('role','status');
         const bannerInstall=document.createElement('button'),later=document.createElement('button'),close=document.createElement('button');
@@ -65,8 +65,9 @@
         auto.value=['off','wifi','online'].includes(preference)?preference:'off';
         autoLabel.append(document.createTextNode('自动检查更新（每 2 小时）'),auto);
         const networkNote=document.createElement('small'); networkNote.dataset.updateNetwork='true';
-        const updateNetworkNote=()=>auto.value==='online'&&navigator.onLine!==false&&
-            !(navigator.connection||navigator.mozConnection||navigator.webkitConnection)?.saveData?'联网时可自动检查。':network(navigator).message;
+        const updateNetworkNote=()=>({
+            off:'定时检查已关闭。',wifi:'识别到 WLAN 时定时检查。',online:'联网时可自动检查。'
+        })[auto.value];
         const buttons=document.createElement('div'); buttons.className='ai-buttons';
         const check=document.createElement('button'); check.type='button'; check.textContent='检查更新'; check.dataset.updateCheck='true';
         const install=document.createElement('button'); install.type='button'; install.hidden=true; install.dataset.updateInstall='true';
@@ -85,28 +86,47 @@
         const zip=document.createElement('a');zip.textContent='下载仓库 ZIP（备用）';zip.href='https://github.com/IrisBud/xuexitong-ai-assistant/archive/refs/heads/main.zip';zip.target='_blank';zip.rel='noopener noreferrer';
         const boundary=document.createElement('small');boundary.textContent='WLAN 限制仅约束本面板的自动检查；油猴自身的更新计划由油猴设置管理。检查只读取项目公开版本文件，不调用 AI、不发送密钥或课程信息。';
         instructions.append(summary,steps,meta,zip,boundary);
-        let busy=false;
-        async function checkUpdate(manual=false) {
-            if(busy) return;
-            const net=network(navigator);networkNote.textContent=updateNetworkNote();
-            if(navigator.onLine===false){status.textContent=net.message;return;}
+        let running=null, firstStartChecked=false;
+        function enterManualCheck() {
+            check.disabled=true;
+            status.dataset.state='checking';
+            status.textContent='正在检查版本…';
+        }
+        async function checkUpdate(trigger='periodic') {
+            const manual=trigger==='manual';
+            if(running){
+                if(manual){running.manual=true;enterManualCheck();}
+                return;
+            }
+            const net=network(navigator);
+            if(navigator.onLine===false){if(manual){status.dataset.state="error";status.textContent=net.message;}return;}
             const connection=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
-            if(!manual && (auto.value==='off'||auto.value==='wifi'&&!net.wifi||connection?.saveData||document.hidden)) return;
+            if(!manual && (connection?.saveData||document.hidden)) return;
+            if(trigger==='periodic' && (auto.value==='off'||auto.value==='wifi'&&!net.wifi)) return;
             const last=Number(GM_getValue('xxt-update-last-attempt',0)),now=Date.now();
-            if(!manual && now-last<2*60*60*1000) return;
-            busy=true;check.disabled=true;status.textContent='正在检查公开版本信息…';GM_setValue('xxt-update-last-attempt',now);
+            if(trigger==='periodic' && now-last<2*60*60*1000) return;
+            const attempt={manual};
+            running=attempt;
+            if(manual)enterManualCheck();
+            GM_setValue('xxt-update-last-attempt',now);
             try {
                 let data;
                 try {data=await requestManifest(manifestUrl,now);}
-                catch {status.textContent='正在通过使用手册检查备用版本信息…';data=await requestManifest(fallbackManifestUrl,now);}
+                catch {if(attempt.manual)status.textContent='正在检查使用手册上的版本…';data=await requestManifest(fallbackManifestUrl,now);}
                 const newer=compare(data.version,release.version)>0;install.hidden=!newer;
-                if(newer){available=data;bannerText.textContent=`发现新版本 ${data.version}，当前为 ${release.version}。更新由你决定。`;showBanner();install.textContent=`更新至 ${data.version}`;status.textContent=`发现新版本 ${data.version}。`;showNotes(data,'新版本更新内容');section.open=true;}
-                else {available=null;showBanner();status.textContent=compare(data.version,release.version)<0?'已安装版本高于当前发布版本，无需降级。':`当前已是最新版本 ${release.version}。`;showNotes(release);}
-            }catch{status.textContent='两个来源均未能核对最新版本，请在 GitHub 查看最新版与更新内容。';}finally{busy=false;check.disabled=false;}
+                if(newer){status.dataset.state='available';available=data;bannerText.textContent=`发现新版本 ${data.version}，当前为 ${release.version}。更新由你决定。`;showBanner();install.textContent=`更新至 ${data.version}`;status.textContent=`发现新版本 ${data.version}。`;showNotes(data,'新版本更新内容');section.open=true;}
+                else {available=null;showBanner();if(attempt.manual){status.dataset.state='idle';status.textContent=compare(data.version,release.version)<0?'你使用的是较新的版本。':`当前已是最新版本 ${release.version}。`;}showNotes(release);}
+            }catch{if(attempt.manual){status.dataset.state='error';status.textContent='请稍后重试，或到 GitHub 查看最新版。';}}finally{running=null;check.disabled=false;}
         }
         install.onclick=()=>{status.textContent='油猴正在加载更新，可能需要约 1 分钟或更久。看到 Script Installation 中转页时请保留页面等待，不必复制代码或反复点击。出现确认窗口后点击“更新”，再刷新课程页；若等待数分钟仍未出现，请按下方“更新方法（油猴）”检查更新或手动替换。';instructions.open=true;try{GM_openInTab(installUrl,{active:true,insert:true});}catch{status.textContent='无法打开更新页，请按下方步骤在油猴管理面板检查更新。';}};
         bannerInstall.onclick=()=>{section.open=true;install.click();};
-        check.onclick=()=>checkUpdate(true);
+        check.onclick=()=>checkUpdate('manual');
+        startHost?.addEventListener('click',event=>{
+            const button=event.target.closest?.('[data-action="start"],[data-xxt-start-update]');
+            if(firstStartChecked||!event.isTrusted||!button||!startHost.contains(button))return;
+            firstStartChecked=true;
+            void checkUpdate('start');
+        },true);
         auto.onchange=()=>{GM_setValue('xxt-update-auto-mode',auto.value);networkNote.textContent=updateNetworkNote();if(auto.value!=='off')void checkUpdate();};
         buttons.append(check,install);content.append(autoLabel,networkNote,buttons,status,latest,notes,acknowledge,instructions);section.append(heading,content);
         const refresh=()=>{showBanner();networkNote.textContent=updateNetworkNote();void checkUpdate();};

@@ -294,7 +294,7 @@
         const statusObserver=new MutationObserver(updateStatus);statusObserver.observe(output,{subtree:true,childList:true,characterData:true});updateStatus();
         const updateWarning=()=>{const seconds=Math.ceil((warningUntil-Date.now())/1000);apiWarning.hidden=seconds<=0;if(seconds<=0){clearInterval(warningTimer);warningTimer=null;return;}warningTime.textContent=`（${seconds}s 后自动关闭）`;};
         status.showApiFailure=(until,wasAutomatic)=>{if(until<=Date.now())return;warningUntil=until;warningText.textContent=wasAutomatic?
-            '本次未能取得可用的 AI 答案，请检查接口、模型和余额后重试。脚本仍会按原设置重试或记录跳过题目，继续其余可处理任务；跳过不代表完成。':
+            '本次未能取得可用的 AI 答案，请检查接口、模型和余额后重试。脚本仍会按原设置重试或记录跳过题目，继续其余可处理任务；':
             '本次 AI 调用未成功，请检查接口地址、模型、密钥和余额后重试。';updateWarning();if(!warningTimer)warningTimer=setInterval(updateWarning,1000);};
         document.addEventListener('visibilitychange',updateWarning);
         window.addEventListener('pagehide',()=>{statusObserver.disconnect();clearInterval(warningTimer);document.removeEventListener('visibilitychange',updateWarning);},{once:true});
@@ -366,8 +366,10 @@
         feedbackCopy.append(authorNote,feedbackNote,privacyNote); feedbackDetails.append(feedbackSummary,feedbackCopy);
         feedback.append(feedbackLinks,feedbackDetails);
         const support=document.createElement('a');support.textContent='支持作者';support.href='https://github.com/IrisBud/xuexitong-ai-assistant/blob/main/docs/SUPPORT.md';support.target='_blank';support.rel='noopener noreferrer';feedbackLinks.append(support);
-        const profiles=profileManager(onAiChange),updates=XxtUpdates.create({bannerHost:shell});
-        actions.className = 'xxt-actions'; body.append(actions,status,statusCard,foregroundNote,modeLabel,modeNote,selectedSummary,routingNote,aiForm,profiles,settings,details,...(runLog ? [runLog] : []),...(savedLog?[savedLog]:[]),updates,feedback); header.append(name); shell.append(scene,header,verificationNotice,picker,themeFeedback,body); panel.replaceChildren(shell,mascot,fold);
+        const profiles=profileManager(onAiChange),updates=XxtUpdates.create({bannerHost:shell,startHost:panel});
+        const questionFeedback=XxtQuestionFeedback.create();
+        status.questionFeedback=questionFeedback;
+        actions.className = 'xxt-actions'; body.append(actions,status,statusCard,questionFeedback.card,foregroundNote,modeLabel,modeNote,selectedSummary,routingNote,aiForm,profiles,settings,details,...(runLog ? [runLog] : []),...(savedLog?[savedLog]:[]),updates,feedback); header.append(name); shell.append(scene,header,verificationNotice,picker,themeFeedback,body); panel.replaceChildren(shell,mascot,fold);
         const positionScene=()=>{
             const anchor=panel.querySelector('.xxt-mode-dock')||actions||body;
             shell.style.setProperty('--xxt-scene-top',Math.max(0,anchor.getBoundingClientRect().top-shell.getBoundingClientRect().top)+'px');
@@ -375,7 +377,7 @@
         };
         const scenePosition=new ResizeObserver(positionScene);scenePosition.observe(body);window.addEventListener('pagehide',()=>scenePosition.disconnect(),{once:true});
         if(studyControls&&globalThis.XxtHomework)status.homeworkUI=XxtHomework.mount({panel,host:body,actions,chapterNodes:[rateLabel,advanceLabel,advanceHint,forceLabel,mutedLabel,duration,forceHint,audioHint,shortAnswerControls,discussionControls,runLog,savedLog],onChange:onAiChange,onReview:homeworkCallbacks.review||(()=>{throw Error('请手动打开作业页后复查。');}),onRun:homeworkCallbacks.run,onPreview:homeworkCallbacks.preview,examCallbacks,read:()=>GM_getValue('xxt-homework-settings',{}),write:v=>GM_setValue('xxt-homework-settings',v)});
-        globalThis.XxtPanelLayout?.attach(panel,{actions,status,statusCard,foregroundNote,settings,modeLabel,modeNote,selectedSummary,routingNote,aiForm,profiles,details,runLog,savedLog,picker,themeFeedback,updates,feedback,support});
+        globalThis.XxtPanelLayout?.attach(panel,{actions,status,statusCard,questionFeedback:questionFeedback.card,foregroundNote,settings,modeLabel,modeNote,selectedSummary,routingNote,aiForm,profiles,details,runLog,savedLog,picker,themeFeedback,updates,feedback,support});
         for(const node of panel.querySelectorAll('.xxt-fixed-controls,.xxt-workspace-grid'))scenePosition.observe(node);
         positionScene();
         applySkin();

@@ -1,12 +1,13 @@
 {
   "name": "xuexitong-ai-assistant",
-  "version": "1.8.13",
+  "version": "1.8.14",
   "private": true,
   "description": "超星学习通自动化脚本（支持接入各种主流AI模型api）",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/platform.test.mjs tests/media-policy.test.mjs tests/audio.test.mjs tests/homework.test.mjs tests/short-answer.test.mjs tests/discussion.test.mjs tests/api.test.mjs tests/retry.test.mjs tests/models.test.mjs tests/updates.test.mjs tests/dispatch.test.mjs tests/text-ledger.test.mjs tests/profiles.test.mjs tests/personas.test.mjs tests/codex-launcher.test.mjs tests/codex-image.test.mjs tests/codebuddy.test.mjs && node scripts/check-model-catalog.mjs && node scripts/check-public.mjs",
     "test:updates": "node tests/verify-updates.mjs",
+    "test:feedback": "node tests/verify-question-feedback.mjs",
     "check:models": "node scripts/check-model-catalog.mjs",
     "test:models": "node tests/verify-model-picker.mjs",
     "test:browser": "node tests/public-browser.mjs",

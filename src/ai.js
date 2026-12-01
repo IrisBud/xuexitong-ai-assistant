@@ -267,7 +267,7 @@
             GM_setValue('xxt-image-capability',{fingerprint,at:Date.now(),verified:true});
             if(root.XxtPersonas)GM_setValue('xxt-image-connection',{fingerprint:root.XxtPersonas.fingerprint(config),at:Date.now()});
             root.document?.dispatchEvent(new Event('xxt-connection-changed'));
-            return {verified:true,message:'随机数字图片识别通过；不代表所有复杂图片都能正确作答',...(['codex','codebuddy'].includes(config.protocol)?localMetadata(result):{})};
+            return {verified:true,message:'随机数字图片识别通过；复杂图片可结合题面复核',...(['codex','codebuddy'].includes(config.protocol)?localMetadata(result):{})};
         })();
         imageProbe = {promise,abort(){cancelled=true;job?.abort();}};
         return imageProbe;

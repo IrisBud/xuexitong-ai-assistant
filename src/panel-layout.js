@@ -138,6 +138,7 @@
         const move=(key,nodes)=>{for(const node of nodes.filter(Boolean))panes.get(key).append(node);};
         const dock=body.querySelector('.xxt-mode-dock');if(dock)fixed.append(dock);
         fixed.append(slots.actions,slots.status,slots.statusCard);
+        if(slots.questionFeedback)fixed.append(slots.questionFeedback);
         move('study',[slots.foregroundNote,slots.settings,body.querySelector('[data-homework-options]'),body.querySelector('[data-exam-options]')]);
         move('ai',[slots.modeLabel,slots.modeNote,slots.selectedSummary,slots.routingNote,slots.aiForm,slots.profiles]);
         move('records',[slots.details,slots.runLog,slots.savedLog]);
@@ -187,8 +188,8 @@
         const syncFold=()=>{panel.dataset.layoutCollapsed=String(body.hidden);fold.setAttribute('aria-expanded',String(!body.hidden));fold.setAttribute('aria-label',body.hidden?'展开面板':'收起面板');if(!body.hidden)queueMicrotask(constrain);};syncFold();
         fold.onclick=event=>{originalFold?.call(fold,event);syncFold();};
         quick.onclick=()=>{if(body.hidden){body.hidden=false;fold.textContent='−';fold.title='收起面板';syncFold();}activate('more');slots.updates.open=true;check.click();slots.updates.scrollIntoView({block:'nearest',behavior:'instant'});};
-        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':/未能|失败|超时|离线/.test(output.textContent)?'error':!slots.updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
-        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(slots.updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden']});refreshQuick();
+        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!slots.updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
+        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(slots.updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
         const media=matchMedia('(max-width:600px)'),orientation=()=>nav.setAttribute('aria-orientation',media.matches?'horizontal':'vertical');orientation();media.addEventListener('change',orientation);
         window.addEventListener('resize',constrain);
         const api={activate,placeHub,placePreview,get active(){return active;}};instances.set(panel,api);

@@ -21,7 +21,7 @@
         const seconds=Math.ceil(ms/1000);
         return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
     };
-    const confidenceHelp='每题右上角是 AI 对建议答案的自评确定度。它只能辅助复查，不能代表正确率或得分。保存待确认表示学习通还没有确认这道题的保存。';
+    const confidenceHelp='每题右上角是 AI 对建议答案的自评确定度。低于设置门槛的题会进入复查。得分请看学习通成绩页。保存待确认表示学习通还未确认本题暂存。';
     const reportConfidenceHelp=report=>`本次复查阈值为 ${report.confidenceThreshold??defaults.confidenceThreshold}%。${confidenceHelp}`;
     const reviewLabel=item=>item.saveIssue?'保存待确认':'待复查';
     function plainReport(report){
@@ -38,7 +38,7 @@
         let settings=load(), minutesValid=true, files=[], report=null, importing=false;
         const flag=el('p',null,'xxt-exam-context');
         flag.textContent=onPaper?'AI 会处理当前整卷预览。':phase==='result'?'查看本卷保存在本机的作答理由。':'在学习通打开试卷，点击「开始考试辅助」进入整卷预览。';
-        const usage=el('p','考试功能原为俗称「水课」的课程练习和获准使用 AI 的测验开发。请遵守校方及任课教师的考试规则。违反规则使用时，因被检测、成绩处理或纪律处分产生的后果由使用者自行承担，作者不对此负责。','xxt-exam-muted');usage.dataset.examUsage='true';
+        const usage=el('p','适用于课程练习和允许使用 AI 的测验。请按校方和任课教师的要求使用考试辅助。违规使用可能涉及成绩处理或纪律处分，相关后果由使用者自行承担。','xxt-exam-muted');usage.dataset.examUsage='true';
         const mode=el('section',null,'xxt-exam-group');mode.append(el('h3','答题与交卷'));
         const submitHint=el('p',null,'xxt-exam-muted');
         function choice(label,key,choices){
@@ -261,7 +261,7 @@
             return true;
         }
         persist(false);renderReport(null);
-        section.append(flag,usage,mode,materials,reviewSection);host.append(section);
+        section.append(flag,mode,materials,reviewSection,usage);host.append(section);
         return {section,policy:()=>({...settings,minutesValid,importing,files:[...files]}),renderReport,revealReport,revealReview,showGate};
     }
     globalThis.XxtExamUI={mount,load};

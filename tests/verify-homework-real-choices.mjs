@@ -117,13 +117,13 @@ try{
    await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('配置并测试图片接口'));
    await p.locator('#question91000001 .answer_p').first().evaluate(el=>el.replaceChildren());
    await p.locator('[data-action=solve]').click();
-   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('有未适配题型'));
+   await p.locator('[data-xxt-question-feedback]').waitFor();
    assert.deepEqual(await p.evaluate(()=>__counts),{models:0,choice:0,save:0,submit:0});
   },{markup:imageChoices});
   await scenario('unknown-choice-marker-stays-blocked',async p=>{
    await p.locator('#question91000020 .num_option_dx').first().evaluate(el=>el.classList.remove('num_option_dx'));
    await p.locator('[data-action=solve]').click();
-   await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('有未适配题型'));
+   await p.locator('[data-xxt-question-feedback]').waitFor();
    assert.deepEqual(await p.evaluate(()=>__counts),{models:0,choice:0,save:0,submit:0});
   });
  }

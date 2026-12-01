@@ -400,8 +400,8 @@ try {
         const review=page.locator('[data-exam-review]');assert.equal(await review.locator('[data-state=review]').count(),1);
         assert.match(await review.innerText(),/待复查/);assert.match(await review.innerText(),/样例术语/);
         assert.match(await review.innerText(),/AI 自评 95%/);
-        assert.match(await page.locator('[data-exam-confidence-note]').innerText(),/不能代表正确率或得分/);
-        assert.match(await page.locator('[data-exam-usage]').innerText(),/作者不对此负责/);
+        assert.match(await page.locator('[data-exam-confidence-note]').innerText(),/得分请看学习通成绩页/);
+        assert.match(await page.locator('[data-exam-usage]').innerText(),/请按校方和任课教师的要求使用考试辅助/);
         await review.scrollIntoViewIfNeeded();
         await page.screenshot({path:resolve(out,'desktop-review.png')});
         const downloadEvent=page.waitForEvent('download');await page.locator('[data-exam-export]').click();const download=await downloadEvent;

@@ -154,7 +154,8 @@ try {
   await scenario('one unverified choice layout blocks the entire group', async page => {
     await page.locator('.reading_answer').last().locator('.hoverDiv').last().evaluate(row => row.setAttribute('qid', 'different'));
     await page.locator('[data-action=solve]').click();
-    await waitStatus(page, '有未适配题型');
+    await waitStatus(page, '作业中有未适配题目');
+    await page.locator('[data-xxt-question-feedback]').waitFor();
     assert.deepEqual(await counts(page), { models: 0, choice: 0, save: 0, submit: 0 });
   });
 } finally {

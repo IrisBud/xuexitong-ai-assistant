@@ -400,7 +400,7 @@
                 if (!command || command.token !== config.token || command.client !== client) {
                     const activity = get(id,'activity');
                     if (activity?.token === config.token && activity.client === client && ['generating','rewriting','checking'].includes(activity.phase))
-                        status.update(activity.phase, Date.now()-activity.at>=15000 ? '模型接口仍在等待返回，请稍候；已用时不代表完成进度。' : activity.phase==='rewriting' ? `第 ${activity.attempt} 次生成，正在调整回复` : '正在分析题意并组织回答，请稍候');
+                        status.update(activity.phase, Date.now()-activity.at>=15000 ? '模型接口仍在等待返回，请稍候；当前步骤见上方状态。' : activity.phase==='rewriting' ? `第 ${activity.attempt} 次生成，正在调整回复` : '正在分析题意并组织回答，请稍候');
                     return;
                 }
                 const data = topic(document,courseForum), original = get(id, 'progress')?.topic;
@@ -487,7 +487,7 @@
         summary.textContent = '字数调整记录'; notes.append(summary,list);
         const showNotes = () => {
             list.replaceChildren();const saved=GM_getValue('xxt-discussion-length-notes',[]),rows=Array.isArray(saved)?saved:[];
-            for(const row of rows){const p=document.createElement('p');p.textContent=`${row.title}：${row.text}（仅记录字数调整，不代表发表或完成）`;list.append(p);}
+            for(const row of rows){const p=document.createElement('p');p.textContent=`${row.title}：${row.text}`;list.append(p);}
             if(!rows.length)list.textContent='暂无字数调整记录。';
         };
         box.addEventListener('toggle',showNotes);notes.addEventListener('toggle',showNotes);

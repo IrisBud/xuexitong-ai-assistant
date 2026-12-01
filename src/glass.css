@@ -84,6 +84,18 @@
 [data-xxt-codex-panel] .xxt-update-banner{padding:12px 40px 12px 16px;border-bottom:1px solid #e4b86370;overflow-wrap:anywhere}
 [data-xxt-codex-panel] .xxt-update-banner strong{font-size:13px;color:#ffe2aa;display:block}[data-xxt-codex-panel] .xxt-update-banner button{font-size:11px;padding:5px 8px;margin:7px 5px 0 0}
 [data-xxt-codex-panel] .xxt-update-close{position:absolute;right:4px;top:4px;width:30px;height:30px;padding:0!important;margin:0!important;font-size:20px!important;background:transparent;border:0}
+[data-xxt-codex-panel] .xxt-question-feedback{position:relative;flex-shrink:0;min-width:0;max-height:32vh;overflow:auto;margin:5px 0;padding:10px 34px 10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#ffffff14);color:var(--ink);font-size:12px;overflow-wrap:anywhere}
+[data-xxt-codex-panel] .xxt-question-feedback[hidden]{display:none}
+[data-xxt-codex-panel] .xxt-question-feedback strong{display:block;font-size:13px}
+[data-xxt-codex-panel] .xxt-question-feedback ol{margin:5px 0;padding-inline-start:18px}
+[data-xxt-codex-panel] .xxt-question-feedback li+li{margin-top:3px}
+[data-xxt-codex-panel] .xxt-question-feedback-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+[data-xxt-codex-panel] .xxt-question-feedback-actions :is(button,a){min-height:30px;padding:4px 7px;margin:0;font-size:11px}
+[data-xxt-codex-panel] .xxt-question-feedback-actions a{display:inline-flex;align-items:center;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+[data-xxt-codex-panel] .xxt-question-feedback details{margin:6px 0 4px;padding:0;border:0}
+[data-xxt-codex-panel] .xxt-question-feedback textarea{display:block;box-sizing:border-box;max-width:100%;width:100%;resize:vertical;margin-top:5px}
+[data-xxt-codex-panel] .xxt-question-feedback small{display:block;color:var(--muted);line-height:1.55}
+[data-xxt-codex-panel] .xxt-question-feedback small:empty{display:none}
 [data-xxt-codex-panel] [data-skipped-log] ul,[data-xxt-codex-panel] [data-xxt-updates] ul,[data-xxt-codex-panel] [data-xxt-updates] ol{padding-inline-start:18px;margin:8px 0;overflow-wrap:anywhere}
 [data-xxt-codex-panel] [data-skipped-log] li+li,[data-xxt-codex-panel] [data-xxt-updates] li+li{margin-top:6px}
 [data-xxt-codex-panel] [data-skipped-log] button,[data-xxt-codex-panel] .xxt-update-dismiss{margin:5px 5px 0 0;font-size:11px}

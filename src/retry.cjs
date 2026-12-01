@@ -36,7 +36,7 @@
         });
         const forbidden = [...new Map(relevant.map(a => [batchKey(questions, a.answers), a.answers])).values()];
         const history = relevant.slice(-5).map(({ finalScore, maxScore, answers, review = [] }) => ({ finalScore, maxScore, answers,
-            review: [...review.slice(0, 19), '历史答案字母已按本轮题目及选项重新映射。只有整卷成绩时，未满分不代表每道题都错。'] }));
+            review: [...review.slice(0, 19), '历史答案字母已按本轮题目及选项重新映射。只有整卷成绩时，请结合平台反馈逐题复核。'] }));
         return { forbidden, history, repeated: answers => forbidden.some(old => batchKey(questions, old) === batchKey(questions, answers)) };
     }
     function novel(questions, answers, forbidden = [], locked = []) {
@@ -74,7 +74,7 @@
             const choices = q.type === 'multiple' ? q.options.filter((o, i) => (index + 1) & 2 ** i).map(o => o.key) : [q.options[index].key];
             if (choicesKey(choices) === choicesKey(previous.choices)) return previous;
             return { ...previous, choices: choices.sort(), confidence: Math.min(previous.confidence ?? 0, 0.79), noveltyAdjusted: true,
-                explanation: 'AI复核后仍重复旧组合，采用尚未提交的候选；该调整不代表已确定正确答案。' };
+                explanation: 'AI复核后仍重复旧组合，采用尚未提交的候选；请结合题目复核这组候选。' };
         });
         return { answers: result, changed: true, exhausted: false };
     }

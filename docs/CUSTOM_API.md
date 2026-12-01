@@ -8,7 +8,7 @@
 
 ## 一、第三方平台 / 自建兼容接口
 
-1. 在接口提供方的控制台或文档中找到：调用协议、基础地址、可调用的完整模型 ID、自己的 API Key。聊天网页地址和文档地址都不等于 API 地址；网页会员也不等于 API 权限。
+1. 在接口提供方的控制台或文档中找到：调用协议、基础地址、可调用的完整模型 ID、自己的 API Key。请从服务商的 API 设置页复制基础地址。API 权限可在同一服务商的开发者控制台查看。
 2. 打开脚本面板，切换到 **接入 AI（自动答题）**，展开 **添加 / 编辑接口**。
 3. 按下面的表格填写。选择自定义只提供手动配置入口，不会自动查询平台的模型或替你购买额度。
 
@@ -31,11 +31,11 @@
 | `https://api.example.com/api/v3/chat/completions` | `https://api.example.com/api/v3` | OpenAI Chat Completions |
 | `https://api.example.com/v1/responses` | `https://api.example.com/v1` | OpenAI Responses |
 
-脚本会按协议追加请求路径。不要把 `/chat/completions`、`/responses` 或模型查询接口一起填入 Base URL，也不要随意删掉提供方要求的 `/api/v3` 等前缀。“兼容 OpenAI”不代表同时支持以上两种协议。
+脚本会按协议追加请求路径。不要把 `/chat/completions`、`/responses` 或模型查询接口一起填入 Base URL，也不要随意删掉提供方要求的 `/api/v3` 等前缀。自定义接口按服务商实际开放的协议填写。
 
 4. 点击 **保存设置**，展开 **已保存接口**，确认刚保存的配置已选为 **用于文字 ✓**。如果只选“仅保存”，它不会成为当前作答接口。
 5. 点击 **测试 AI**，按油猴提示允许对所填地址的访问。测试会调用已选用途的模型，云接口可能计费。若同时分配了旧图片接口，图片测试仍针对那个旧接口，请核对用途选择。
-6. 文字测试通过后，再按实际需要配置图片用途并测试；文字通过不代表图片也支持。设置和保存本身不会调用模型。
+6. 文字测试通过后，再按实际需要配置图片用途并测试；图片用途请另做一次测试。设置和保存本身不会调用模型。
 
 <a id="ollama"></a>
 
@@ -51,7 +51,7 @@ ollama list
 
 复制列表中准备使用的完整 **NAME**，包括冒号后的标签；如果列表为空，需要先按 Ollama 官方说明准备模型。
 
-2. 在同一台电脑的浏览器打开 [本机模型列表](http://127.0.0.1:11434/api/tags)。正常应显示模型列表数据；打不开时先检查 Ollama 服务，不要反复修改脚本 Key。列表能打开，只能证明服务可访问，不能证明模型推理已成功。
+2. 在同一台电脑的浏览器打开 [本机模型列表](http://127.0.0.1:11434/api/tags)。正常应显示模型列表数据；打不开时先检查 Ollama 服务，不要反复修改脚本 Key。打开列表后，再点「测试 AI」验证模型推理。
 3. 在 **添加 / 编辑接口** 中填写：
 
 | 设置项 | 填写内容 |
@@ -75,7 +75,7 @@ ollama list
 
 ## 三、还有哪些工具可以这样接入？
 
-下表整理 **22 种常见本地服务、推理引擎和网关**，均从各自官方文档或源代码核对兼容入口。生态还在变化，这不是所有软件的穷尽清单，也不代表已逐个安装或实测推理。**先启动工具的 API 服务并加载模型，再按第一节保存、选择用途和测试。** 仅打开聊天窗口通常还不够。
+下表整理 **22 种常见本地服务、推理引擎和网关**，均从各自官方文档或源代码核对兼容入口。本表列出常见软件。服务当前支持的协议和推理方式以各自文档为准。**先启动工具的 API 服务并加载模型，再按第一节保存、选择用途和测试。** 仅打开聊天窗口通常还不够。
 
 以下统一选择 **自定义 / OpenAI 兼容 → OpenAI Chat Completions**。表中回环地址假设浏览器与服务在同一台电脑，端口是官方示例或明确指定的示例；**实际端口、Docker 映射、API 前缀以自己的服务设置和启动输出为准**。不要同时启动多个占用同一端口的服务。
 
@@ -103,7 +103,7 @@ ollama list
 | [FastChat](https://github.com/lm-sys/FastChat/blob/main/docs/openai_api.md) | `http://127.0.0.1:8000/v1` | controller、model worker 和 OpenAI API server 都要运行；填 worker 对外提供的模型名称 |
 | [MLX LM](https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/server.py) | `http://127.0.0.1:8080/v1` | Apple Silicon 用户启动 `mlx_lm.server`；填加载的模型 ID / 路径；不是 Windows 本地安装方案 |
 | [Transformers serve](https://huggingface.co/docs/transformers/serve-cli/serving) | `http://127.0.0.1:8000/v1` | 启动其服务模式，使用它支持的模型 ID；不是直接填写 Hugging Face 模型网页地址 |
-| [text-generation-webui](https://github.com/oobabooga/text-generation-webui/blob/main/docs/12%20-%20OpenAI%20API.md) | `http://127.0.0.1:5000/v1` | 用 `--api` 启用 API，端口看 `--api-port`；网页聊天端口不等于 API 端口；设置了 `--api-key` 就填该 Key |
+| [text-generation-webui](https://github.com/oobabooga/text-generation-webui/blob/main/docs/12%20-%20OpenAI%20API.md) | `http://127.0.0.1:5000/v1` | 用 `--api` 启用 API，端口看 `--api-port`；请按软件文档填写 API 端口。设置了 `--api-key` 就填该 Key |
 | [KoboldCpp](https://github.com/LostRuins/koboldcpp/wiki) | `http://127.0.0.1:5001/v1` | 加载模型并保持服务运行，使用其 OpenAI 兼容入口；端口与鉴权看实际设置 |
 | [TabbyAPI](https://github.com/theroyallab/tabbyAPI/blob/main/config_sample.yml) | `http://127.0.0.1:5000/v1` | 服务默认启用鉴权，填写自己的 API Key；加载模型且配置可用聊天模板；[兼容路由](https://github.com/theroyallab/tabbyAPI/blob/main/endpoints/OAI/router.py)支持 Chat，不要用管理员密钥替代普通调用密钥 |
 | [TGI / Text Generation Inference](https://huggingface.co/docs/text-generation-inference/messages_api) | `http://127.0.0.1:3000/v1` | 此端口沿用官方 Messages API 客户端示例；服务必须支持该接口并加载聊天模型；托管部署则填实际 HTTPS 地址和访问 Token |
@@ -134,7 +134,7 @@ Cherry Studio、Chatbox、SillyTavern 等通常作为 API 客户端使用；只�
 
 点击 **保存设置** 后，到 **已保存接口** 核对新配置已用于文字 / 图片，再点 **测试 AI**。旧配置可在确认新配置有效后删除；不要只修改输入框就直接测试，因为测试读取的是已保存并分配用途的接口。
 
-文字接口测试通过后，模型名包含可识别的品牌（如 `qwen`）时会自动匹配对应 AI 主题。自定义别名没有品牌特征时可能保留默认主题；主题不是接口可用性或图片能力的证明。
+文字接口测试通过后，模型名包含可识别的品牌（如 `qwen`）时会自动匹配对应 AI 主题。自定义别名没有品牌特征时可能保留默认主题；接口和图片能力请分别通过测试确认。
 
 <a id="troubleshooting"></a>
 
@@ -158,6 +158,6 @@ Cherry Studio、Chatbox、SillyTavern 等通常作为 API 客户端使用；只�
 - [Ollama 官方 OpenAI 兼容说明](https://docs.ollama.com/api/openai-compatibility)：本地兼容地址与占位 Key。
 - [Ollama 官方模型列表接口](https://docs.ollama.com/api/tags)：本机模型查询。
 - [OpenAI 官方 Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) 与 [Responses 迁移说明](https://developers.openai.com/api/docs/guides/migrate-to-responses)：协议和请求路径的区别。
-- 本页与脚本当前的字段、保存/用途和鉴权逻辑核对；链接、显示与模拟配置通过隔离浏览器验证，不代表已在反馈用户的电脑或第三方服务上实测连接。
+- 本页与脚本当前的字段、保存/用途和鉴权逻辑核对；链接、显示和配置使用隔离浏览器模拟。用户电脑和第三方服务连接待实测。
 
 [返回 README](../README.md) · [全部服务商配置](PROVIDERS.md)

@@ -35,7 +35,7 @@
         return result;
     }
     const fingerprint = value => JSON.stringify(value);
-    function createController({adapter,ask,notify=()=>{},changed=()=>{}}) {
+    function createController({adapter,ask,notify=()=>{},changed=()=>{},onUnsupported=()=>{}}) {
         let active=null,serial=0,round=0;
         const submissionStates=new Map();
         function cancel(){serial++;active?.abort();active=null;changed(false);}
@@ -54,7 +54,10 @@
                 const questions=page.questions.filter(q=>!skipped.includes(q));
                 if(!questions.length)throw Error('当前只有主观题，设置为不回答；原有内容保持不变。');
                 const unknown=questions.filter(q=>!['single','multiple','boolean','blank','essay'].includes(q.type));
-                if(unknown.length)throw Error('有未适配题型，请先采集其结构；本次不填入、不保存、不提交。');
+                if(unknown.length){
+                    onUnsupported(page.entries?.filter(entry=>unknown.includes(entry.question))||[],unknown.length);
+                    throw Error('作业中有未适配题目。请手动作答，或在面板中反馈。');
+                }
                 notify(operation==='review'?'正在独立复查AI作答…':'正在分析当前作业…');
                 // Each review is a fresh request. Prior answers are intentionally
                 // absent from the question payload so they cannot anchor the model.
@@ -155,7 +158,7 @@
         const review=make('button','复查AI作答');review.type='button';review.dataset.action='homework-review';
         const result=make('p','尚未复查。复查会重新调用AI，可能产生API费用。');result.dataset.homeworkReviewResult='true';result.setAttribute('role','status');result.setAttribute('aria-live','polite');
         const list=make('ol');list.className='xxt-review-details';list.dataset.homeworkReviewDetails='true';
-        section.append(make('h3','主观题处理'),subjective,make('p','“简答题”也包括已适配的编程题、计算题、论述题等主观题。默认只答客观题，保留主观题已有内容。'),make('h3','作答结束后'),after,make('p','不提交：脚本不额外点击保存或提交；平台自身可能自动保存。选择主观题由AI回答后，才能选择直接提交。'),notice,review,result,list,make('p','复查只对比当前填写，不覆盖答案、不保存、不提交。填空和主观题按文字比较。编程题会比较换行和缩进，不判断程序是否等价。多次一致不代表答案正确。'));
+        section.append(make('h3','主观题处理'),subjective,make('p','“简答题”也包括已适配的编程题、计算题、论述题等主观题。默认只答客观题，保留主观题已有内容。'),make('h3','作答结束后'),after,make('p','不提交：脚本不额外点击保存或提交；平台自身可能自动保存。选择主观题由AI回答后，才能选择直接提交。'),notice,review,result,list,make('p','复查只对比当前填写，不覆盖答案、不保存、不提交。填空和主观题按文字比较。编程题会比较换行和缩进，不判断程序是否等价。两轮结果相同的题也可展开复查。'));
         const priorHidden=new Map(chapterNodes.filter(Boolean).map(n=>[n,n.hidden]));
         const routeAction=event=>{
             const action=event.target.closest('[data-action]')?.dataset.action;

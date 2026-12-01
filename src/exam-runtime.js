@@ -195,6 +195,8 @@
         const rows=new Map(), answers=new Map();
         const eligible=[];
         const {confidenceThreshold}=settings;
+        const unsupported=entries.filter(entry=>entry.question.type==='unsupported');
+        if(unsupported.length)status.questionFeedback.show('exam',XxtQuestionFeedback.collect(unsupported));
         let reused=0;
         for(const entry of entries){
             const q=entry.question, prior=progress.answers[q.id], approved=progress.approved[q.id], review=progress.reviews[q.id];
@@ -213,7 +215,7 @@
                 continue;
             }
             try {
-                if(q.type==='unsupported')throw Error('此题的作答控件尚未适配，请手动处理。');
+                if(q.type==='unsupported')throw Error('这道题需手动作答，可在面板中反馈。');
                 XxtCodexCore.validateQuestions([q]);
                 eligible.push(entry);
             } catch(error){rows.set(q.id,viewItem(q,null,confidenceThreshold,error.message));}

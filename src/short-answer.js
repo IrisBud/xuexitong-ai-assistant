@@ -7,7 +7,7 @@
     const labels = Object.freeze({ submit: '简答题直接提交', save: '简答题暂时保存', skip: '简答题直接跳过' });
     const notes = Object.freeze({
         submit: '含简答题时，填写整份测验后提交。提交后仍需核对平台结果。',
-        save: '默认：含简答题时，填写整份测验后点击“暂时保存”，不提交。保存不代表任务点已完成。',
+        save: '默认：含简答题时，填写整份测验后点击“暂时保存”，不提交。任务点状态请在学习通查看。',
         skip: '含简答题时，整份测验不作答、不保存、不提交；在“跳过记录”中说明原因。'
     });
     const normalize = value => modes.includes(value) ? value : 'save';

@@ -1150,6 +1150,11 @@
         // Old installations only retain one question snapshot; never attach unknown old letters to a different form.
         return prior && record.lastQuestions?.length && JSON.stringify(prior.answers) === JSON.stringify(record.lastAnswers) ? [{ ...prior, questions: record.lastQuestions }] : [];
     }
+    function showQuestionFeedback(entries) {
+        const evidence=XxtQuestionFeedback.collect(entries);
+        if(!isTop&&coordinator&&!coursePage())report('question-feedback',{task,evidence});
+        else themeStatus?.questionFeedback.show('chapter',evidence,task);
+    }
     async function solve(submit) {
         if (busy) return;
         busy = true;
@@ -1195,6 +1200,11 @@
                 await deferWholeQuiz(`${detail.reason}；未配置图片接口，${omitted.length}道图片题无法完整填写；整份未作答、未保存、未提交，留待补做`,detail,signature);return;
             }
             if(!questions.length&&omitted.length){if(submit)await skipImages();else notify(`未配置图片接口，${omitted.length} 道图片题已跳过。`);return;}
+            const unsupported=entries.filter(entry=>entry.question.type==='unsupported');
+            if(unsupported.length){
+                showQuestionFeedback(unsupported);
+                throw new Error('章节中有未适配题目。请手动作答，或在面板中反馈。');
+            }
             XxtCodexCore.validateQuestions(questions, XxtCodexCore.pageQuestionLimit);
             const learned = XxtCodexCore.recallAnswers(questions, record.knownAnswers || []);
             const retryPlan = XxtRetry.plan(questions, retryAttempts());
@@ -1761,7 +1771,8 @@
                 }
                 if (!aiEnabled()) throw new Error('不接入 AI：视频弹题阻止播放，跳过受阻内容并留待手动处理');
                 if (!entry) {
-                    throw new Error('检测到视频弹题，但题目或选项无法识别，已暂停');
+                    showQuestionFeedback([{element:panel}]);
+                    throw new Error('视频中有未适配的弹题。请手动作答，或在面板中反馈。');
                 }
                 const key = `xxt-video-quiz:${task}/${entry.question.id}`;
                 const state = GM_getValue(key, {}) || {};
@@ -2104,7 +2115,7 @@
                 return;
             }
             if (window.app) { window.app.configs.autoplay = true; window.app.play(); }
-            notify(aiEnabled() ? '自动模式已开启：音视频和阅读完成后处理检测；全对继续，未全对按平台剩余次数重做。' : '不接入 AI：自动处理音视频和阅读，题目记录后跳过；跳过不等于完成。');
+            notify(aiEnabled() ? '自动模式已开启：音视频和阅读完成后处理检测；全对继续，未全对按平台剩余次数重做。' : '不接入 AI：自动处理音视频和阅读，题目记录后跳过；任务点状态请查看平台目录。');
             if (busy) notify('正在结束上一轮任务，请稍候；仍无进展时请停止并刷新课程页。');
             else await tick();
         } else {
@@ -2293,11 +2304,11 @@
         const details = document.createElement('details');details.dataset.questionPreviews='true'; const summary = document.createElement('summary'); summary.textContent = '查看发送给 AI 的题目截图'; details.append(summary);
         const savedLog=document.createElement('details');savedLog.dataset.savedQuizzes='true';
         const savedSummary=document.createElement('summary');savedSummary.textContent='暂时保存的测验';
-        const savedNote=document.createElement('p');savedNote.textContent='仅记录确认“保存成功”的测验。点击可返回原章节及测验，不会自动作答或提交；当前提交状态以平台为准。显示最近20份，历史保存记录不等于任务完成。';
+        const savedNote=document.createElement('p');savedNote.textContent='仅记录确认“保存成功”的测验。点击可返回原章节及测验，不会自动作答或提交；当前提交状态以平台为准。显示最近 20 份。任务点状态请在学习通查看。';
         savedLog.append(savedSummary,savedNote,document.createElement('ul'));
         const runLog = document.createElement('details'); runLog.dataset.skippedLog = 'true';
         const logTitle = document.createElement('summary'); logTitle.textContent = '跳过记录';
-        const logNote = document.createElement('p'); logNote.textContent = '自动异常在 AI 模式下每章先测试 AI 并重新开始一次（短请求可能计费）；不接入 AI 时直接记录并继续。跳过不等于平台已完成。记录仅保存在当前浏览器，显示最近20项。';
+        const logNote = document.createElement('p'); logNote.textContent = '自动异常在 AI 模式下每章先测试 AI 并重新开始一次（短请求可能计费）；不接入 AI 时直接记录并继续。跳过项在学习通保留原来的任务状态。记录仅保存在当前浏览器，显示最近20项。';
         runLog.append(logTitle, logNote, document.createElement('ul'));
         const retryButton=document.createElement('button');retryButton.type='button';retryButton.dataset.retryPending='true';retryButton.textContent='集中补做未完成章节';retryButton.hidden=!coursePage();
         retryButton.onclick=async()=>{if(verificationBlocked()){holdVerification();return;}stop();if(!ledgerValid()){notify('无法确认当前账号或课程标识，请手动打开待复核章节。');return;}const chapters=XxtRunLedger.plan(liveSkippedRecords(),catalogSnapshot(),ledgerScope);
@@ -2384,6 +2395,15 @@
             return;
         }
         if (['preview-progress','preview-result','preview-error'].includes(data.type)) { receivePreview(event.source,data); return; }
+        if(data.type==='question-feedback'){
+            const source=event.source;
+            const activePreview=previewClient?.source===source&&previewClient.nonce===data.nonce;
+            const activeTask=coursePage()&&data.task===courseTask()&&
+                (frames.get(source)?.nonce===data.nonce||quizFrames.get(source)?.nonce===data.nonce);
+            if((activePreview||activeTask)&&source!==pageWindow&&visibleDescendant(pageWindow,source))
+                themeStatus?.questionFeedback.show('chapter',data.evidence,data.task);
+            return;
+        }
         if (!isTop && data.target === nonce && Number.isFinite(ancestorDistance(event.source))) {
             if (data.type === 'preview-cancel' && previewWorker?.source === event.source && previewWorker.id === data.requestId) { cancelPreview(); return; }
             if (data.type === 'preview-request' && typeof data.requestId === 'string' && data.requestId.length <= 80 && typeof data.context === 'string' && data.context.length <= 4096 && chooseCoordinator(event.source)) { void executePreview(event.source,data); return; }

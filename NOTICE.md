@@ -4,9 +4,9 @@
 
 2026-10-15 检查上游仓库页面和项目文件时，未发现 LICENSE 文件。项目保留上游归属，未为整个衍生项目添加 MIT 或 Apache 许可证。
 
-**上游代码的再分发许可尚未确认。** 公开可见不等于可以自由再许可；公开上传或再分发衍生文件前，应确认上游允许的范围或取得授权。未确认许可范围前，应将源码用于本地审阅。此状态不代表已确认禁止发布，也不代表授权已经取得。
+**上游代码的再分发许可尚未确认。** 复用素材前请按条目核对再分发授权。公开上传或再分发衍生文件前，应确认上游允许的范围或取得授权。未确认许可范围前，应将源码用于本地审阅。目前仍在核对授权范围。
 
-仓库提供的 AI 接口和界面代码不包含私人提示词、连接令牌或私人测试内容。仓库在 GitHub 上公开可见，不代表上游授权已核实，也不构成对整个项目的开源再许可。
+仓库提供的 AI 接口和界面代码不包含私人提示词、连接令牌或私人测试内容。仓库公开展示，第三方素材授权按下文逐项核对。
 
 第三方库：
 
@@ -28,7 +28,7 @@ Typr.js、Typr.U.js 直接取自 Photopea 上游固定提交；JavaScript-MD5 �
 
 ## AI 角色和品牌图标（1.3.0）
 
-原角色设计作者为 B 站 UP 主 [ZipZipPipe](https://space.bilibili.com/4168597)。角色为参考其形象后生成的界面素材，来源、生成记录和适用说明见 [角色图鉴](docs/THEMES.md) 与 assets/personas。模型品牌图标来自 LobeHub/lobe-icons，MIT 完整许可见 assets/model-icons/LICENSE.txt，固定提交和文件哈希见 manifest.json。品牌及原角色权利仍归各权利人，不代表官方合作。
+原角色设计作者为 B 站 UP 主 [ZipZipPipe](https://space.bilibili.com/4168597)。角色为参考其形象后生成的界面素材，来源、生成记录和适用说明见 [角色图鉴](docs/THEMES.md) 与 assets/personas。模型品牌图标来自 LobeHub/lobe-icons，MIT 完整许可见 assets/model-icons/LICENSE.txt，固定提交和文件哈希见 manifest.json。品牌和原角色的权利归各权利人。
 # Issue #11 HTTP compatibility dependency
 
 `vendor/noble-sha256.cjs` bundles the SHA-256 implementation from `@noble/hashes` 1.8.0 (MIT), maintained by Paul Miller. The original license is included in `vendor/noble-hashes-LICENSE.txt`. Source: https://github.com/paulmillr/noble-hashes/tree/1.8.0 . The library is bundled locally; it makes no runtime download or model requests. UUID generation uses the browser's native secure RNG, never the hash library's optional random helper.
