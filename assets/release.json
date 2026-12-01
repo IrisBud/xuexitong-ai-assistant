@@ -1,12 +1,11 @@
 {
-  "version": "1.8.15",
-  "date": "2026-12-01",
+  "version": "1.8.16",
+  "date": "2026-12-02",
   "channel": "stable",
-  "summary": "[课程]修复队列卡在「任务」页",
+  "summary": "[课程]修复队列卡在「章节」目录",
   "changes": [
-    "从个人空间开始课程队列后，若课程默认打开「任务」，助手会切到「章节」，等目录加载后优先打开还有任务点的小节。",
-    "目录或小节打不开时，队列会提示卡在哪一步，可以在当前页重试或停止。",
-    "面板、README、更新日志和新版 Release 的更新说明先显示加粗摘要，再列出详细变化。"
+    "课程队列进入「章节」后，现在能识别部分课程中独立加载的目录，并打开还有任务点的小节。",
+    "识别学习通新版目录的绿勾和待办数字。从已有进度继续时，优先进入明确还有任务点的小节。"
   ],
   "repository": "https://github.com/IrisBud/xuexitong-ai-assistant",
   "download": "https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest/download/xuexitong-ai-assistant.user.js"
