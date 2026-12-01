@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.16","date":"2026-12-02","channel":"candidate","summary":"[课程]修复队列卡在「章节」目录","changes":["课程队列进入「章节」后，现在能识别部分课程中独立加载的目录，并打开还有任务点的小节。","识别学习通新版目录的绿勾和待办数字。从已有进度继续时，优先进入明确还有任务点的小节。"]};
+globalThis.XxtRelease = {"version":"1.8.16","date":"2026-12-02","channel":"stable","summary":"[课程]修复队列卡在「章节」目录","changes":["课程队列进入「章节」后，现在能识别部分课程中独立加载的目录，并打开还有任务点的小节。","识别学习通新版目录的绿勾和待办数字。从已有进度继续时，优先进入明确还有任务点的小节。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
