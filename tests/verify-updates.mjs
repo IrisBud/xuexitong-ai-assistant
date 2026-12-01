@@ -11,7 +11,7 @@ try {
   const page=await browser.newPage();await page.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:'<div id="coursetree"><div class="posCatalog_active"><span class="posCatalog_name">更新测试</span></div></div>'}));
   await page.goto('https://mooc1.chaoxing.com/mycourse/studentstudy?courseId=updates-fixture');
   await page.evaluate(({scenario,release})=>{
-   window.unsafeWindow=window;window.__calls=[];window.__opened=[];
+   window.unsafeWindow=window;window.__calls=[];window.__opened=[];window.__versionReplies=0;
    window.__store={'xxt-update-wifi':scenario!=='disabled','xxt-quiet-enabled':false,'xxt-update-notes-seen':scenario==='upgrade'?'1.0.8':release.version};
    window.GM_getValue=(k,f)=>window.__store[k]??f;window.GM_setValue=(k,v)=>window.__store[k]=structuredClone(v);
    if(scenario==='online-unknown')window.__store['xxt-update-auto-mode']='online';
@@ -21,7 +21,7 @@ try {
    window.GM_openInTab=(...args)=>window.__opened.push(args);
    window.GM_xmlhttpRequest=spec=>{
     window.__calls.push(spec);const data={version:scenario==='latest'?release.version:scenario==='downgrade'?'1.0.8':`${Number(release.version.split('.')[0])+1}.0.0`,date:'2026-10-18',changes:['仅此新版的变化','<img src=x onerror=alert(1)>']};
-    setTimeout(()=>{if(scenario==='failure'||scenario==='fallback'&&spec.url.includes('raw.githubusercontent.com'))spec.onerror();else spec.onload({status:200,finalUrl:scenario==='changed-origin'?'https://untrusted.invalid/manifest':spec.url,responseText:scenario==='invalid'?'not JSON':JSON.stringify(data)});},30);return {abort(){}};
+    setTimeout(()=>{if(scenario==='failure'||scenario==='fallback'&&spec.url.includes('raw.githubusercontent.com'))spec.onerror();else spec.onload({status:200,finalUrl:scenario==='changed-origin'?'https://untrusted.invalid/manifest':spec.url,responseText:scenario==='invalid'?'not JSON':JSON.stringify(data)});window.__versionReplies++;},30);return {abort(){}};
    };
   },{scenario,release});
   await page.addScriptTag({content:bundle});await page.locator('[data-workspace-tab=more]').click();const section=page.locator('[data-xxt-updates]'),status=section.locator('[data-update-status]');
@@ -51,7 +51,7 @@ try {
    await page.evaluate(()=>window.__store['xxt-update-last-attempt']=Date.now()-2*60*60*1000+3000);
    await section.locator('[data-update-auto]').selectOption('off');await section.locator('[data-update-auto]').selectOption('wifi');await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>window.__calls.length),1,'Do not check before 2h');
    await page.evaluate(()=>window.__store['xxt-update-last-attempt']=Date.now()-2*60*60*1000-100);
-   await section.locator('[data-update-auto]').selectOption('off');await section.locator('[data-update-auto]').selectOption('wifi');await page.waitForFunction(()=>window.__calls.length===2&&!document.querySelector('[data-update-check]').disabled);
+    await section.locator('[data-update-auto]').selectOption('off');await section.locator('[data-update-auto]').selectOption('wifi');await page.waitForFunction(()=>window.__versionReplies===2);
    await section.locator('[data-update-check]').click();await page.waitForFunction(()=>window.__calls.length===3&&!document.querySelector('[data-update-check]').disabled);
    const spec=await page.evaluate(()=>({anonymous:window.__calls[0].anonymous,headers:window.__calls[0].headers,data:window.__calls[0].data}));assert.equal(spec.anonymous,true);assert(!spec.headers&&!spec.data);
    await page.locator('[data-xxt-codex-panel]').screenshot({path:resolve(out,'update-available.png')});
