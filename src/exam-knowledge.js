@@ -138,5 +138,11 @@
         if(!excerpts.length || strong)for(const file of files)add(file.chunks[0]);
         return {priority:strong?'strong':'normal', excerpts};
     }
-    globalThis.XxtExamKnowledge={accept,read,reference,maxCharacters};
+    function pack(files){
+        return files.map(file=>({...file,chunks:file.chunks.map(({source,text})=>({source,text}))}));
+    }
+    function restore(files){
+        return files.map(file=>({...file,chunks:file.chunks.map(chunk=>({...chunk,terms:terms(chunk.text)}))}));
+    }
+    globalThis.XxtExamKnowledge={accept,read,reference,maxCharacters,pack,restore};
 })();

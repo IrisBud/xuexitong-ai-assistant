@@ -10,18 +10,44 @@
     const clockKey=`xxt-exam-start:${key}`, pendingKey=`xxt-exam-pending:${key}`;
     const reportKey=`xxt-exam-report:${progressScope}`, legacyReportKey=`xxt-exam-report:${key}`;
     const transferKey='xxt-exam-preview-handoff';
+    const materialsSlot='xxtExamPreviewFiles';
+    const importError='参考资料未能随试卷打开。请在整卷预览页重新导入后再开始。';
+    function tabStorage(operation){
+        return new Promise((resolve,reject)=>{
+            const timeout=setTimeout(()=>reject(Error(importError)),4000);
+            try {operation(value=>{clearTimeout(timeout);resolve(value);});}
+            catch(error){clearTimeout(timeout);reject(error);}
+        });
+    }
+    const readTab=()=>tabStorage(done=>GM_getTab(done));
+    const saveTab=tab=>tabStorage(done=>GM_saveTab(tab,done));
+    async function takePreviewFiles(raw){
+        const tab=await readTab();
+        const stored=tab?.[materialsSlot];
+        if(stored?.handoff!==raw)return null;
+        delete tab[materialsSlot];
+        await saveTab(tab);
+        return stored.files;
+    }
     function takePreviewHandoff(){
         if(phase!=='paper')return null;
         const raw=sessionStorage.getItem(transferKey);
         if(!raw)return null;
         sessionStorage.removeItem(transferKey);
+        let withFiles=false, accepted=false;
         try {
-            const transfer=JSON.parse(raw), now=Date.now(), from=new URL(document.referrer);
+            const transfer=JSON.parse(raw), now=Date.now();
+            withFiles=transfer.withFiles===true;
+            const from=new URL(document.referrer);
             if(from.origin!==location.origin||D.phase(from)!=='single'||D.pageKey(from.href)!==transfer.source)return null;
-            if(transfer.identified&&identified&&transfer.key!==key)return null;
+            if(transfer.identified&&identified){
+                if(transfer.key!==key)return null;
+            } else if(withFiles&&transfer.destination!==D.pageKey(initialUrl))return null;
             if(!(transfer.startedAt>0&&transfer.startedAt<=transfer.issuedAt&&transfer.issuedAt<=now&&now-transfer.issuedAt<=20000))return null;
-            return transfer;
+            accepted=true;
+            return {...transfer,raw};
         } catch {return null;}
+        finally {if(withFiles&&!accepted)void takePreviewFiles(raw).catch(()=>{});}
     }
     const handoff=takePreviewHandoff();
     const savedStart=Number(sessionStorage.getItem(clockKey));
@@ -49,13 +75,31 @@
         if(!openingPreview)return;
         clearTimeout(previewTimeout);
         if(sessionStorage.getItem(transferKey)===openingPreview)sessionStorage.removeItem(transferKey);
+        if(JSON.parse(openingPreview).withFiles)void takePreviewFiles(openingPreview).catch(()=>{});
         openingPreview=null;
     }
-    function openPaper(){
+    async function openPaper(subject,files){
         const control=D.preview();
         if(!control){notice('未找到唯一可用的「整卷预览」，请点平台顶部入口后再开始。');return;}
-        openingPreview=JSON.stringify({source:D.pageKey(initialUrl),key,identified,startedAt:startTime,issuedAt:Date.now()});
-        sessionStorage.setItem(transferKey,openingPreview);
+        const withFiles=files.length>0;
+        const target=new URL(control.getAttribute('href')||initialUrl,initialUrl);
+        const destination=D.phase(target)==='paper'?D.pageKey(target.href):'';
+        const raw=JSON.stringify({source:D.pageKey(initialUrl),key,identified,startedAt:startTime,issuedAt:Date.now(),withFiles,destination});
+        if(withFiles){
+            try {
+                const tab=await readTab();
+                check(subject);
+                await saveTab({...tab,[materialsSlot]:{handoff:raw,files:XxtExamKnowledge.pack(files)}});
+                check(subject);
+                if(D.preview()!==control)throw Error('整卷预览入口已变化。');
+            } catch(error){
+                void takePreviewFiles(raw).catch(()=>{});
+                check(subject);
+                throw Error(importError,{cause:error});
+            }
+        }
+        openingPreview=raw;
+        sessionStorage.setItem(transferKey,raw);
         notice('正在打开学习通整卷预览…');
         previewTimeout=setTimeout(()=>{
             cancelPreviewHandoff();
@@ -374,7 +418,7 @@
         notice('正在核对当前试卷和作答状态…');
         try {
             check(subject);
-            if(phase==='single'){openPaper();return;}
+            if(phase==='single'){await openPaper(subject,settings.files);return;}
             await withPaperLock(()=>execute(subject,settings,readOnly,fromPreview));
         } catch(error){if(job===subject){cancelPreviewHandoff();notice(error.message);}}
         finally{if(job===subject)job=null;}
@@ -410,7 +454,7 @@
         } finally {if(job===subject)job=null;}
     }
     function changed(){if(job||activeTest||openingPreview){cancelPreviewHandoff();stop('考试设置已变，当前操作停止。需要时请重新开始。');}}
-    function mount(){
+    function mount(files){
         panel=document.createElement('section');panel.dataset.xxtCodexPanel='true';panel.dataset.xxtExamPage=phase;
         panel.setAttribute('aria-label','学习助手考试面板');
         const title=document.createElement('strong');title.textContent='学习助手';
@@ -421,7 +465,7 @@
         output=document.createElement('pre');
         const details=document.createElement('details');
         const summary=document.createElement('summary');summary.textContent='考试作答记录';details.append(summary);
-        status=XxtAssistantTheme.decorate(panel,{title,actions,output,details,playbackRate:1,onRateChange:()=>{},muted:false,onMutedChange:()=>{},onAiChange:changed,onQuietChange:changed,studyControls:true,examCallbacks:{phase,start,change:changed,confirmReview,reviewStatus:notice}});
+        status=XxtAssistantTheme.decorate(panel,{title,actions,output,details,playbackRate:1,onRateChange:()=>{},muted:false,onMutedChange:()=>{},onAiChange:changed,onQuietChange:changed,studyControls:true,examCallbacks:{phase,files,start,change:changed,confirmReview,reviewStatus:notice}});
         view=status.homeworkUI.exam;
         actions.querySelector('[data-action=stop]').onclick=()=>{cancelPreviewHandoff();stop();};
         actions.querySelector('[data-action=connect]').onclick=async event=>{
@@ -470,17 +514,29 @@
             }
         } else if(job&&event.isTrusted&&event.target.closest?.('.questionLi'))stop('检测到人工操作，当前作答保留。');
     }
-    mount();sync();
-    const observer=new MutationObserver(changes=>{if(changes.some(change=>!panel.contains(change.target)))sync();});
-    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden','src']});
-    const timer=setInterval(sync,650);
-    window.addEventListener('click',intercept,true);
-    window.addEventListener('input',intercept,true);
-    window.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')intercept(event);},true);
-    function foreground(){if((job||activeTest)&&(document.hidden||!document.hasFocus()))stop('考试页离开前台，自动操作已停止。');}
-    window.addEventListener('blur',foreground);document.addEventListener('visibilitychange',foreground);
-    document.addEventListener('xxt-profiles-changed',changed);
-    document.addEventListener('xxt-platform-settings-changing',changed);
-    window.addEventListener('pagehide',()=>{unloaded=true;clearTimeout(previewTimeout);observer.disconnect();clearInterval(timer);stop();},{once:true});
-    if(handoff&&!humanHold)void start(false,true);
+    function init(files, missingFiles=false){
+        mount(files);sync();
+        const observer=new MutationObserver(changes=>{if(changes.some(change=>!panel.contains(change.target)))sync();});
+        observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden','src']});
+        const timer=setInterval(sync,650);
+        window.addEventListener('click',intercept,true);
+        window.addEventListener('input',intercept,true);
+        window.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')intercept(event);},true);
+        function foreground(){if((job||activeTest)&&(document.hidden||!document.hasFocus()))stop('考试页离开前台，自动操作已停止。');}
+        window.addEventListener('blur',foreground);document.addEventListener('visibilitychange',foreground);
+        document.addEventListener('xxt-profiles-changed',changed);
+        document.addEventListener('xxt-platform-settings-changing',changed);
+        window.addEventListener('pagehide',()=>{unloaded=true;clearTimeout(previewTimeout);observer.disconnect();clearInterval(timer);stop();},{once:true});
+        if(missingFiles)notice(importError);
+        else if(handoff&&!humanHold)void start(false,true);
+    }
+    async function initWithFiles(){
+        let files;
+        try {
+            const stored=await takePreviewFiles(handoff.raw);
+            if(stored?.length)files=XxtExamKnowledge.restore(stored);
+        } catch { /* The preview stays available for reimport if the tab store fails. */ }
+        init(files,!files);
+    }
+    if(handoff?.withFiles)void initWithFiles();else init();
 })();

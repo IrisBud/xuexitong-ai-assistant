@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.16
+// @version      1.8.17
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.16","date":"2026-12-02","channel":"stable","summary":"[课程]修复队列卡在「章节」目录","changes":["课程队列进入「章节」后，现在能识别部分课程中独立加载的目录，并打开还有任务点的小节。","识别学习通新版目录的绿勾和待办数字。从已有进度继续时，优先进入明确还有任务点的小节。"]};
+globalThis.XxtRelease = {"version":"1.8.17","date":"2026-12-03","channel":"stable","summary":"[考试]开始前可导入参考资料","changes":["打开逐题作答页或整卷预览页后，可以先在「考试」面板导入参考资料，再点「开始考试辅助」。","从逐题页开始时，已导入的资料会随同一份答卷带到整卷预览。导入时在本机读取资料，开始后才向已配置的 AI 发送相关片段。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -5776,7 +5776,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-02', release = '1.8.16';
+    const verifiedAt = '2026-12-03', release = '1.8.17';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },
@@ -5786,7 +5786,7 @@ return {Typr,md5:this.md5};
         xiaomi: { sources: ['https://mimo.mi.com/docs/zh-CN/quick-start/summary/model','https://mimo.mi.com/docs/zh-CN/updates/model','https://mimo.mi.com/docs/en-US/updates/model','https://mimo.mi.com/docs/zh-CN/updates/deprecate','https://mimo.mi.com/docs/zh-CN/api/chat/openai-api'], models: rows(['mimo-v2.6-pro','mimo-v2.6-flash','mimo-v2.6-pro-ultraspeed'], 'thinking', true), note: 'UltraSpeed 需相应权限；10 月 21 日按公告下线的 2.5 系列不列入快捷选项。' },
         kimi: { sources: ['https://platform.kimi.com/docs/models','https://platform.kimi.com/docs/guide/use-thinking-models','https://platform.kimi.com/docs/guide/use-reasoning-effort','https://www.kimi.com/help/kimi-api/api-troubleshooting'], models: rows(['kimi-k3.1-pro','kimi-k3'], 'effort-three', true).concat(rows(['kimi-k2.6'], 'thinking', true), rows(['kimi-k3.1-pro-highspeed','kimi-k2.7-code','kimi-k2.7-code-highspeed'], '', true)), note: 'K3 和 K2.7 Code 始终思考；K2.6 可关闭思考。K2 系列自2026-10-31起不向新注册账号开放；已有账号按公告过渡，官方计划12月底下线K2系列。' },
         zhipu: { sources: ['https://docs.bigmodel.cn/cn/guide/models','https://docs.z.ai/guides/llm/glm-5.3'], models: rows(['glm-5.3'], 'effort-three', false).concat(rows(['glm-5.3-flash','glm-5.3-flashx'],'effort-three',true)), note: '国内与国际平台权限、套餐及上线范围可能不同；FlashX 需相应 API 权限。' },
-        qwen: { sources: ['https://help.aliyun.com/zh/model-studio/models','https://help.aliyun.com/zh/model-studio/batch-inference','https://help.aliyun.com/zh/model-studio/deep-thinking/','https://help.aliyun.com/zh/model-studio/text-generation','https://help.aliyun.com/zh/model-studio/newly-released-models','https://help.aliyun.com/zh/model-studio/model-depreciation','https://help.aliyun.com/zh/model-studio/qwen-omni'], models: rows(['qwen3.8-max','qwen3.8-flash','qwen3.8-27b','qwen3.7-plus','qwen3.7-flash','qwen3.6-plus','qwen3.6-flash','qwen3.5-plus','qwen3.5-flash'], 'qwen', true).concat(rows(['qwen3.8-2.4t-a95b'], '', false), rows(['qwen3.8-omni-flash'], 'qwen-omni', true), rows(['xiaomi/mimo-v2.6-pro-ultraspeed','MiniMax/MiniMax-M3.1-Flash','deepseek-v4.1-flash-1017'], '', true), rows(['qwen3.7-max'], 'qwen', null), rows(['qwen3-vl-plus','qwen3-vl-flash'], '', true)), note: '需匹配百炼地域和业务空间；2.4T 仅思考；Omni 强度存在服务端映射；托管 MiMo 暂用推理默认值，需匹配地域权限。' },
+        qwen: { sources: ['https://help.aliyun.com/zh/model-studio/models','https://help.aliyun.com/zh/model-studio/batch-inference','https://help.aliyun.com/zh/model-studio/deep-thinking/','https://help.aliyun.com/zh/model-studio/text-generation','https://help.aliyun.com/zh/model-studio/newly-released-models','https://help.aliyun.com/zh/model-studio/model-depreciation','https://help.aliyun.com/zh/model-studio/qwen-omni','https://help.aliyun.com/zh/model-studio/qwen4-max','https://help.aliyun.com/zh/model-studio/glm-5-4-by-zhipu'], models: rows(['qwen4-max','qwen3.8-max','qwen3.8-flash','qwen3.8-27b','qwen3.7-plus','qwen3.7-flash','qwen3.6-plus','qwen3.6-flash','qwen3.5-plus','qwen3.5-flash'], 'qwen', true).concat(rows(['qwen3.8-2.4t-a95b'], '', false), rows(['qwen3.8-omni-flash'], 'qwen-omni', true), rows(['ZHIPU/GLM-5.4','xiaomi/mimo-v2.6-pro-ultraspeed','MiniMax/MiniMax-M3.1-Flash','deepseek-v4.1-flash-1017'], '', true), rows(['qwen3.7-max'], 'qwen', null), rows(['qwen3-vl-plus','qwen3-vl-flash'], '', true)), note: '需匹配百炼地域和业务空间；2.4T 仅思考；Omni 强度存在服务端映射；托管 MiMo 暂用推理默认值，需匹配地域权限。' },
         doubao: { sources: ['https://docs.volcengine.com/docs/ark/model-list?lang=zh','https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh','https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh'], models: rows(['doubao-seed-evolving','doubao-seed-2-1-pro-260915','doubao-seed-2-1-lite-260915','doubao-seed-2-1-pro-260628','doubao-seed-2-1-turbo-260628','doubao-seed-2-0-lite-260428'], 'doubao', true).concat(rows(['deepseek-v4-1-flash-261017','deepseek-v4-1-flash-economy-261017','deepseek-v4-1-flash-260910'], 'deepseek', true), rows(['glm-5-3-flash-260828'], 'effort-three', true), rows(['kimi-k3-1-pro-261024'], '', true)), note: '需先开通模型；专属 ep- 接入点请选择手动填写。Seed 支持思考开关及强度；none/minimal 关闭思考，xhigh/max 映射 high。托管模型按各自参数映射。' },
         siliconflow: { sources: ['https://docs.siliconflow.cn/docs/api/chat-completions-post','https://docs.siliconflow.cn/docs/release-notes/overview','https://www.siliconflow.com/zh-tw/blog/glm-5.3-now-live-on-siliconflow'], models: rows(['zai-org/GLM-5.3'], 'effort-three', false).concat(rows(['deepseek-ai/DeepSeek-V4.1-Flash','deepseek-ai/DeepSeek-V4-Pro','deepseek-ai/DeepSeek-V3.2','Pro/deepseek-ai/DeepSeek-V3.2','Pro/moonshotai/Kimi-K2.6','Qwen/Qwen3.6-27B','Qwen/Qwen3.6-35B-A3B'])), note: 'Pro/zai-org/GLM-5.1 按公告于 2026-11-10 下线。国内/国际目录和权限可能不同，未列出的完整组织/模型 ID 可手动填写。' },
         custom: { sources: [], models: [], note: '自建服务或中转站请填写该服务实际提供的模型 ID，并核对它支持的参数。' },
@@ -8330,7 +8330,13 @@ startxref
         if(!excerpts.length || strong)for(const file of files)add(file.chunks[0]);
         return {priority:strong?'strong':'normal', excerpts};
     }
-    globalThis.XxtExamKnowledge={accept,read,reference,maxCharacters};
+    function pack(files){
+        return files.map(file=>({...file,chunks:file.chunks.map(({source,text})=>({source,text}))}));
+    }
+    function restore(files){
+        return files.map(file=>({...file,chunks:file.chunks.map(chunk=>({...chunk,terms:terms(chunk.text)}))}));
+    }
+    globalThis.XxtExamKnowledge={accept,read,reference,maxCharacters,pack,restore};
 })();
 
 (() => {
@@ -8369,8 +8375,9 @@ startxref
     }
     function mount({host,callbacks={}}){
         const phase=callbacks.phase||'', onPaper=phase==='paper', section=el('section',null,'xxt-exam-options');
+        const canImport=onPaper||phase==='single';
         section.dataset.examOptions='true';section.hidden=true;
-        let settings=load(), minutesValid=true, files=[], report=null, importing=false;
+        let settings=load(), minutesValid=true, files=callbacks.files||[], report=null, importing=false;
         const flag=el('p',null,'xxt-exam-context');
         flag.textContent=onPaper?'AI 会处理当前整卷预览。':phase==='result'?'查看本卷保存在本机的作答理由。':'在学习通打开试卷，点击「开始考试辅助」进入整卷预览。';
         const usage=el('p','适用于课程练习和允许使用 AI 的测验。请按校方和任课教师的要求使用考试辅助。违规使用可能涉及成绩处理或纪律处分，相关后果由使用者自行承担。','xxt-exam-muted');usage.dataset.examUsage='true';
@@ -8438,7 +8445,7 @@ startxref
 
         const materials=el('section',null,'xxt-exam-group');materials.append(el('h3','知识文件'));
         const filesInput=el('input');filesInput.type='file';filesInput.multiple=true;filesInput.accept=XxtExamKnowledge.accept;filesInput.dataset.examFiles='true';
-        const fileLabel=el('label',null,'xxt-exam-file');fileLabel.append(el('span','导入参考资料'),filesInput);filesInput.disabled=!onPaper;
+        const fileLabel=el('label',null,'xxt-exam-file');fileLabel.append(el('span','导入参考资料'),filesInput);filesInput.disabled=!canImport;
         const fileNote=el('p','支持 TXT、Markdown、CSV、TSV、JSON、可复制文字的 PDF、DOCX。单个文件最多 8 MB。','xxt-exam-muted');
         const fileList=el('ul',null,'xxt-exam-file-list');fileList.hidden=true;
         const importance=el('input');importance.type='checkbox';importance.checked=settings.strong;importance.dataset.examStrong='true';
@@ -8448,6 +8455,7 @@ startxref
         const importStatus=el('p',null,'xxt-exam-muted');importStatus.setAttribute('role','status');importStatus.hidden=true;
         materials.append(fileLabel,fileNote,fileList,importantLabel,priorityNote,importStatus);
         filesInput.onchange=async()=>{
+            if(!canImport||importing)return;
             const picked=[...filesInput.files];filesInput.value='';if(!picked.length)return;
             if(picked.length+files.length>8){noteImport('最多导入 8 份知识文件。');return;}
             importing=true;filesInput.disabled=true;callbacks.change?.();noteImport('正在本地读取资料…');
@@ -8460,8 +8468,8 @@ startxref
                         files.push(file);
                     } catch(error){messages.push(`${source.name.slice(0,110)} · ${error.message}`);}
                 }
-            } finally {importing=false;filesInput.disabled=!onPaper;}
-            renderFiles();noteImport(messages.join('\n')||`已读取 ${files.length} 份资料，本次整卷预览有效。`);
+            } finally {importing=false;filesInput.disabled=false;}
+            renderFiles();noteImport(messages.join('\n')||`已导入 ${files.length} 份资料。`);
         };
         function noteImport(text){importStatus.hidden=!text;importStatus.textContent=text;}
         function renderFiles(){
@@ -8595,7 +8603,7 @@ startxref
             row.querySelector('strong').focus({preventScroll:true});
             return true;
         }
-        persist(false);renderReport(null);
+        persist(false);renderFiles();renderReport(null);
         section.append(flag,mode,materials,reviewSection,usage);host.append(section);
         return {section,policy:()=>({...settings,minutesValid,importing,files:[...files]}),renderReport,revealReport,revealReview,showGate};
     }
@@ -10734,18 +10742,44 @@ startxref
     const clockKey=`xxt-exam-start:${key}`, pendingKey=`xxt-exam-pending:${key}`;
     const reportKey=`xxt-exam-report:${progressScope}`, legacyReportKey=`xxt-exam-report:${key}`;
     const transferKey='xxt-exam-preview-handoff';
+    const materialsSlot='xxtExamPreviewFiles';
+    const importError='参考资料未能随试卷打开。请在整卷预览页重新导入后再开始。';
+    function tabStorage(operation){
+        return new Promise((resolve,reject)=>{
+            const timeout=setTimeout(()=>reject(Error(importError)),4000);
+            try {operation(value=>{clearTimeout(timeout);resolve(value);});}
+            catch(error){clearTimeout(timeout);reject(error);}
+        });
+    }
+    const readTab=()=>tabStorage(done=>GM_getTab(done));
+    const saveTab=tab=>tabStorage(done=>GM_saveTab(tab,done));
+    async function takePreviewFiles(raw){
+        const tab=await readTab();
+        const stored=tab?.[materialsSlot];
+        if(stored?.handoff!==raw)return null;
+        delete tab[materialsSlot];
+        await saveTab(tab);
+        return stored.files;
+    }
     function takePreviewHandoff(){
         if(phase!=='paper')return null;
         const raw=sessionStorage.getItem(transferKey);
         if(!raw)return null;
         sessionStorage.removeItem(transferKey);
+        let withFiles=false, accepted=false;
         try {
-            const transfer=JSON.parse(raw), now=Date.now(), from=new URL(document.referrer);
+            const transfer=JSON.parse(raw), now=Date.now();
+            withFiles=transfer.withFiles===true;
+            const from=new URL(document.referrer);
             if(from.origin!==location.origin||D.phase(from)!=='single'||D.pageKey(from.href)!==transfer.source)return null;
-            if(transfer.identified&&identified&&transfer.key!==key)return null;
+            if(transfer.identified&&identified){
+                if(transfer.key!==key)return null;
+            } else if(withFiles&&transfer.destination!==D.pageKey(initialUrl))return null;
             if(!(transfer.startedAt>0&&transfer.startedAt<=transfer.issuedAt&&transfer.issuedAt<=now&&now-transfer.issuedAt<=20000))return null;
-            return transfer;
+            accepted=true;
+            return {...transfer,raw};
         } catch {return null;}
+        finally {if(withFiles&&!accepted)void takePreviewFiles(raw).catch(()=>{});}
     }
     const handoff=takePreviewHandoff();
     const savedStart=Number(sessionStorage.getItem(clockKey));
@@ -10773,13 +10807,31 @@ startxref
         if(!openingPreview)return;
         clearTimeout(previewTimeout);
         if(sessionStorage.getItem(transferKey)===openingPreview)sessionStorage.removeItem(transferKey);
+        if(JSON.parse(openingPreview).withFiles)void takePreviewFiles(openingPreview).catch(()=>{});
         openingPreview=null;
     }
-    function openPaper(){
+    async function openPaper(subject,files){
         const control=D.preview();
         if(!control){notice('未找到唯一可用的「整卷预览」，请点平台顶部入口后再开始。');return;}
-        openingPreview=JSON.stringify({source:D.pageKey(initialUrl),key,identified,startedAt:startTime,issuedAt:Date.now()});
-        sessionStorage.setItem(transferKey,openingPreview);
+        const withFiles=files.length>0;
+        const target=new URL(control.getAttribute('href')||initialUrl,initialUrl);
+        const destination=D.phase(target)==='paper'?D.pageKey(target.href):'';
+        const raw=JSON.stringify({source:D.pageKey(initialUrl),key,identified,startedAt:startTime,issuedAt:Date.now(),withFiles,destination});
+        if(withFiles){
+            try {
+                const tab=await readTab();
+                check(subject);
+                await saveTab({...tab,[materialsSlot]:{handoff:raw,files:XxtExamKnowledge.pack(files)}});
+                check(subject);
+                if(D.preview()!==control)throw Error('整卷预览入口已变化。');
+            } catch(error){
+                void takePreviewFiles(raw).catch(()=>{});
+                check(subject);
+                throw Error(importError,{cause:error});
+            }
+        }
+        openingPreview=raw;
+        sessionStorage.setItem(transferKey,raw);
         notice('正在打开学习通整卷预览…');
         previewTimeout=setTimeout(()=>{
             cancelPreviewHandoff();
@@ -11098,7 +11150,7 @@ startxref
         notice('正在核对当前试卷和作答状态…');
         try {
             check(subject);
-            if(phase==='single'){openPaper();return;}
+            if(phase==='single'){await openPaper(subject,settings.files);return;}
             await withPaperLock(()=>execute(subject,settings,readOnly,fromPreview));
         } catch(error){if(job===subject){cancelPreviewHandoff();notice(error.message);}}
         finally{if(job===subject)job=null;}
@@ -11134,7 +11186,7 @@ startxref
         } finally {if(job===subject)job=null;}
     }
     function changed(){if(job||activeTest||openingPreview){cancelPreviewHandoff();stop('考试设置已变，当前操作停止。需要时请重新开始。');}}
-    function mount(){
+    function mount(files){
         panel=document.createElement('section');panel.dataset.xxtCodexPanel='true';panel.dataset.xxtExamPage=phase;
         panel.setAttribute('aria-label','学习助手考试面板');
         const title=document.createElement('strong');title.textContent='学习助手';
@@ -11145,7 +11197,7 @@ startxref
         output=document.createElement('pre');
         const details=document.createElement('details');
         const summary=document.createElement('summary');summary.textContent='考试作答记录';details.append(summary);
-        status=XxtAssistantTheme.decorate(panel,{title,actions,output,details,playbackRate:1,onRateChange:()=>{},muted:false,onMutedChange:()=>{},onAiChange:changed,onQuietChange:changed,studyControls:true,examCallbacks:{phase,start,change:changed,confirmReview,reviewStatus:notice}});
+        status=XxtAssistantTheme.decorate(panel,{title,actions,output,details,playbackRate:1,onRateChange:()=>{},muted:false,onMutedChange:()=>{},onAiChange:changed,onQuietChange:changed,studyControls:true,examCallbacks:{phase,files,start,change:changed,confirmReview,reviewStatus:notice}});
         view=status.homeworkUI.exam;
         actions.querySelector('[data-action=stop]').onclick=()=>{cancelPreviewHandoff();stop();};
         actions.querySelector('[data-action=connect]').onclick=async event=>{
@@ -11194,19 +11246,31 @@ startxref
             }
         } else if(job&&event.isTrusted&&event.target.closest?.('.questionLi'))stop('检测到人工操作，当前作答保留。');
     }
-    mount();sync();
-    const observer=new MutationObserver(changes=>{if(changes.some(change=>!panel.contains(change.target)))sync();});
-    observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden','src']});
-    const timer=setInterval(sync,650);
-    window.addEventListener('click',intercept,true);
-    window.addEventListener('input',intercept,true);
-    window.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')intercept(event);},true);
-    function foreground(){if((job||activeTest)&&(document.hidden||!document.hasFocus()))stop('考试页离开前台，自动操作已停止。');}
-    window.addEventListener('blur',foreground);document.addEventListener('visibilitychange',foreground);
-    document.addEventListener('xxt-profiles-changed',changed);
-    document.addEventListener('xxt-platform-settings-changing',changed);
-    window.addEventListener('pagehide',()=>{unloaded=true;clearTimeout(previewTimeout);observer.disconnect();clearInterval(timer);stop();},{once:true});
-    if(handoff&&!humanHold)void start(false,true);
+    function init(files, missingFiles=false){
+        mount(files);sync();
+        const observer=new MutationObserver(changes=>{if(changes.some(change=>!panel.contains(change.target)))sync();});
+        observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden','src']});
+        const timer=setInterval(sync,650);
+        window.addEventListener('click',intercept,true);
+        window.addEventListener('input',intercept,true);
+        window.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')intercept(event);},true);
+        function foreground(){if((job||activeTest)&&(document.hidden||!document.hasFocus()))stop('考试页离开前台，自动操作已停止。');}
+        window.addEventListener('blur',foreground);document.addEventListener('visibilitychange',foreground);
+        document.addEventListener('xxt-profiles-changed',changed);
+        document.addEventListener('xxt-platform-settings-changing',changed);
+        window.addEventListener('pagehide',()=>{unloaded=true;clearTimeout(previewTimeout);observer.disconnect();clearInterval(timer);stop();},{once:true});
+        if(missingFiles)notice(importError);
+        else if(handoff&&!humanHold)void start(false,true);
+    }
+    async function initWithFiles(){
+        let files;
+        try {
+            const stored=await takePreviewFiles(handoff.raw);
+            if(stored?.length)files=XxtExamKnowledge.restore(stored);
+        } catch { /* The preview stays available for reimport if the tab store fails. */ }
+        init(files,!files);
+    }
+    if(handoff?.withFiles)void initWithFiles();else init();
 })();
 
 /* Bounded submit -> grade -> redo -> next workflow, coordinated with the video player. */

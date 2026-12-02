@@ -34,8 +34,9 @@
     }
     function mount({host,callbacks={}}){
         const phase=callbacks.phase||'', onPaper=phase==='paper', section=el('section',null,'xxt-exam-options');
+        const canImport=onPaper||phase==='single';
         section.dataset.examOptions='true';section.hidden=true;
-        let settings=load(), minutesValid=true, files=[], report=null, importing=false;
+        let settings=load(), minutesValid=true, files=callbacks.files||[], report=null, importing=false;
         const flag=el('p',null,'xxt-exam-context');
         flag.textContent=onPaper?'AI 会处理当前整卷预览。':phase==='result'?'查看本卷保存在本机的作答理由。':'在学习通打开试卷，点击「开始考试辅助」进入整卷预览。';
         const usage=el('p','适用于课程练习和允许使用 AI 的测验。请按校方和任课教师的要求使用考试辅助。违规使用可能涉及成绩处理或纪律处分，相关后果由使用者自行承担。','xxt-exam-muted');usage.dataset.examUsage='true';
@@ -103,7 +104,7 @@
 
         const materials=el('section',null,'xxt-exam-group');materials.append(el('h3','知识文件'));
         const filesInput=el('input');filesInput.type='file';filesInput.multiple=true;filesInput.accept=XxtExamKnowledge.accept;filesInput.dataset.examFiles='true';
-        const fileLabel=el('label',null,'xxt-exam-file');fileLabel.append(el('span','导入参考资料'),filesInput);filesInput.disabled=!onPaper;
+        const fileLabel=el('label',null,'xxt-exam-file');fileLabel.append(el('span','导入参考资料'),filesInput);filesInput.disabled=!canImport;
         const fileNote=el('p','支持 TXT、Markdown、CSV、TSV、JSON、可复制文字的 PDF、DOCX。单个文件最多 8 MB。','xxt-exam-muted');
         const fileList=el('ul',null,'xxt-exam-file-list');fileList.hidden=true;
         const importance=el('input');importance.type='checkbox';importance.checked=settings.strong;importance.dataset.examStrong='true';
@@ -113,6 +114,7 @@
         const importStatus=el('p',null,'xxt-exam-muted');importStatus.setAttribute('role','status');importStatus.hidden=true;
         materials.append(fileLabel,fileNote,fileList,importantLabel,priorityNote,importStatus);
         filesInput.onchange=async()=>{
+            if(!canImport||importing)return;
             const picked=[...filesInput.files];filesInput.value='';if(!picked.length)return;
             if(picked.length+files.length>8){noteImport('最多导入 8 份知识文件。');return;}
             importing=true;filesInput.disabled=true;callbacks.change?.();noteImport('正在本地读取资料…');
@@ -125,8 +127,8 @@
                         files.push(file);
                     } catch(error){messages.push(`${source.name.slice(0,110)} · ${error.message}`);}
                 }
-            } finally {importing=false;filesInput.disabled=!onPaper;}
-            renderFiles();noteImport(messages.join('\n')||`已读取 ${files.length} 份资料，本次整卷预览有效。`);
+            } finally {importing=false;filesInput.disabled=false;}
+            renderFiles();noteImport(messages.join('\n')||`已导入 ${files.length} 份资料。`);
         };
         function noteImport(text){importStatus.hidden=!text;importStatus.textContent=text;}
         function renderFiles(){
@@ -260,7 +262,7 @@
             row.querySelector('strong').focus({preventScroll:true});
             return true;
         }
-        persist(false);renderReport(null);
+        persist(false);renderFiles();renderReport(null);
         section.append(flag,mode,materials,reviewSection,usage);host.append(section);
         return {section,policy:()=>({...settings,minutesValid,importing,files:[...files]}),renderReport,revealReport,revealReview,showGate};
     }

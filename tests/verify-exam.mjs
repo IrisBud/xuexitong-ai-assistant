@@ -41,6 +41,9 @@ const outcomes=[];
 async function setup(opts={}){
     const context=await browser.newContext({acceptDownloads:true,viewport:opts.viewport||{width:1260,height:970}});
     const errors=[];
+    let storedTab={unrelated:'preserved'};
+    await context.exposeBinding('__readExamTab',()=>structuredClone(storedTab));
+    await context.exposeBinding('__saveExamTab',(_,value)=>{storedTab=structuredClone(value);});
     await context.route('**/*',route=>{
         const url=new URL(route.request().url());
         const id=opts.differentPreview?'other-attempt':'fixture';
@@ -53,6 +56,8 @@ async function setup(opts={}){
         const config={provider:'custom',protocol:'chat',model:'fixture',key:'fixture',baseUrl:'https://model.fixture.invalid/v1'};
         window.GM_getValue=(key,fallback)=>JSON.parse(localStorage.getItem('settings:'+key)||'null')??({'xxt-ai-enabled':true,'xxt-quiet-enabled':false,'xxt-ai-config':config,'xxt-ai-vision-enabled':vision||false,'xxt-ai-vision-config':config,'xxt-ui-preference':rainbow?'rainbow':undefined}[key]??fallback);
         window.GM_setValue=(key,value)=>localStorage.setItem('settings:'+key,JSON.stringify(value));
+        window.GM_getTab=callback=>__readExamTab().then(callback);
+        window.GM_saveTab=(value,callback)=>__saveExamTab(value).then(callback);
         window.counters={open:0,confirm:0,fill:0,text:0,models:0,images:0,prompt:'',requests:[],reviewRequests:[]};
         document.hasFocus=()=>true;
         window.GM_xmlhttpRequest=spec=>{
@@ -470,7 +475,7 @@ try {
         assert.match(await page.locator('[data-exam-review]').innerText(),/保留人工答案/);
     });
     await scenario('one-start-opens-native-preview-and-resumes-same-attempt',{single:true,previewLink:true,classOnly:true},async page=>{
-        assert.equal(await page.locator('[data-exam-files]').isDisabled(),true);
+        assert.equal(await page.locator('[data-exam-files]').isDisabled(),false);
         await choice(page,'answer-auto').click();
         await Promise.all([page.waitForURL('**/preview?*'),start(page)]);
         await page.addScriptTag({content:bundle});
@@ -478,12 +483,36 @@ try {
         assert.deepEqual([(await stats(page)).models,(await stats(page)).fill,(await stats(page)).confirm],[1,3,0]);
         assert.equal(await page.evaluate(()=>sessionStorage.getItem('xxt-exam-preview-handoff')),null);
     });
+    await scenario('single-page-reference-import-is-local-until-start-and-follows-native-preview',{single:true,previewLink:true},async page=>{
+        const input=page.locator('[data-exam-files]');
+        await input.setInputFiles({name:'逐题参考.txt',mimeType:'text/plain',buffer:Buffer.from('课程中的试验常数是 42，逐题页导入样例。')});
+        await page.getByRole('button',{name:'移除 逐题参考.txt'}).waitFor();
+        await page.locator('[data-exam-strong]').check();
+        assert(page.url().includes(single));
+        const before=await stats(page);
+        assert.deepEqual([before.models,before.fill,before.text,before.confirm],[0,0,0,0]);
+        assert.deepEqual(await page.evaluate(()=>__readExamTab()),{unrelated:'preserved'});
+        await Promise.all([page.waitForURL('**/preview?*'),start(page)]);
+        assert(!JSON.stringify(await page.evaluate(()=>({...sessionStorage}))).includes('逐题参考'));
+        await page.addScriptTag({content:bundle});
+        await page.getByRole('button',{name:'移除 逐题参考.txt'}).waitFor();
+        await waitText(page,'手动作答');
+        const after=await stats(page);
+        assert.match(after.prompt,/逐题页导入样例/);
+        assert.match(after.prompt,/本卷与课程资料强相关/);
+        assert.deepEqual([after.models,after.fill,after.text,after.confirm],[1,0,0,0]);
+        assert.deepEqual(await page.evaluate(()=>__readExamTab()),{unrelated:'preserved'});
+    });
     await scenario('preview-handoff-does-not-run-on-different-attempt',{single:true,previewLink:true,differentPreview:true},async page=>{
+        await page.locator('[data-exam-files]').setInputFiles({name:'仅源卷.txt',mimeType:'text/plain',buffer:Buffer.from('原试卷资料，不能转借另一份答卷。')});
+        await page.getByRole('button',{name:'移除 仅源卷.txt'}).waitFor();
         await choice(page,'answer-auto').click();
         await Promise.all([page.waitForURL('**/preview?*'),start(page)]);
         await page.addScriptTag({content:bundle});
         await waitText(page,'选择作答与交卷方式');
         assert.equal((await stats(page)).models,0);
+        assert.equal(await page.getByRole('button',{name:'移除 仅源卷.txt'}).count(),0);
+        await page.waitForFunction(async()=>!(await __readExamTab()).xxtExamPreviewFiles);
         assert.equal(await page.evaluate(()=>sessionStorage.getItem('xxt-exam-preview-handoff')),null);
     });
     await scenario('ambiguous-preview-and-read-only-single-do-not-navigate',{single:true,previewLink:true,ambiguousPreview:true},async page=>{

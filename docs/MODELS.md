@@ -1,3 +1,9 @@
+# 2026-12-03 · 1.8.17 正式版模型目录复核
+
+重查十家服务商的官方模型目录、更新与下线公告及推理参数。百炼快捷列表加入 `qwen4-max` 和华北 2（北京）的 `ZHIPU/GLM-5.4`，共 75 个对话 ID。Qwen4-Max 沿用百炼的 `enable_thinking` 开关，强度留给服务端默认值。百炼托管的 GLM-5.4 沿用服务端推理设置，智谱原站普通 API 开放范围仍待确认。保留手动填写和原有模型设置。 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max) · [百炼 GLM-5.4](https://help.aliyun.com/zh/model-studio/glm-5-4-by-zhipu) · [百炼上架公告](https://help.aliyun.com/zh/model-studio/newly-released-models)
+
+DeepSeek 思考文档和部分百炼、MiMo 地址直连未取得正文，已通过可读官方页面补查。MiMo 中文 Chat API 旧地址只返回站点外壳，以英文 Chat API 核对思考设置。未实测账号权限、地区可用性或调用模型。 [DeepSeek 思考文档](https://api-docs.deepseek.com/guides/thinking_mode/) · [MiMo Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post)
+
 # 2026-12-02 · 1.8.16 正式版模型目录复核
 
 复核十家服务商的官方模型目录、更新或停用公告及推理设置，沿用 73 个对话 ID 和现有参数。已知 Gemini 2.5 Pro 与 2.5 Flash 的迁移、Kimi 旧型号的预计下线范围及 GLM-5.4 的适用范围仍按官方资料记录。继续保留手动输入与已有账户配置。中文 MiMo Chat API 旧入口若仅加载站点外壳，以 [英文 Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post) 补查。未调用模型或实测账号权限。
