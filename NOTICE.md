@@ -1,8 +1,10 @@
 # 来源与许可
 
+IrisBud 有权授权的原创代码和文档按 [MIT 许可证](LICENSE) 提供。混合文件和打包产物中的各部分按各自的来源及许可条款使用。下文列出上游代码、第三方依赖和素材的来源与适用范围。
+
 本项目的视频控制代码基于 [chaolucky18/xuexitongScript](https://github.com/chaolucky18/xuexitongScript) 修改，另增加了页面适配、学习流程、AI 接口和界面。
 
-2026-10-15 检查上游仓库页面和项目文件时，未发现 LICENSE 文件。项目保留上游归属，未为整个衍生项目添加 MIT 或 Apache 许可证。
+2026-10-15 检查上游仓库页面和项目文件时，未发现 LICENSE 文件。2026-12-02 复查时，GitHub 仍未为该上游仓库识别许可证。项目保留上游归属。
 
 **上游代码的再分发许可尚未确认。** 复用素材前请按条目核对再分发授权。公开上传或再分发衍生文件前，应确认上游允许的范围或取得授权。未确认许可范围前，应将源码用于本地审阅。目前仍在核对授权范围。
 
@@ -13,8 +15,6 @@
 - jQuery 3.6.0：MIT，许可证见 `vendor/jquery.LICENSE.txt`。
 - html2canvas 1.4.1：MIT，许可证见 `vendor/html2canvas.LICENSE`。
 - PDF.js 6.5.438：Apache-2.0。考试面板仅在导入 PDF 时使用本地文字读取组件。固定来源和校验值见 `vendor/exam-pdf/manifest.json`，许可证见 `vendor/exam-pdf/LICENSE.txt`。
-
-若要为整个项目选择开源许可证，需先明确上游文件与新增文件的权利范围。本说明不能替代所需授权。
 
 可选奶龙和奶蛙主题使用的角色图片另列于 [主题素材说明](assets/themes/README.md)，不属于项目代码许可范围。
 
