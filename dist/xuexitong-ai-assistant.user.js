@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.17
+// @version      1.8.18
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.17","date":"2026-12-03","channel":"stable","summary":"[考试]开始前可导入参考资料","changes":["打开逐题作答页或整卷预览页后，可以先在「考试」面板导入参考资料，再点「开始考试辅助」。","从逐题页开始时，已导入的资料会随同一份答卷带到整卷预览。导入时在本机读取资料，开始后才向已配置的 AI 发送相关片段。"]};
+globalThis.XxtRelease = {"version":"1.8.18","date":"2026-12-11","channel":"stable","summary":"[课程与作业]微课音频逐页播放，扩展阅读理解适配","changes":["已适配的微课会在当前页音频全部播完后点学习通的「下一页」。最后一页播完后，等平台确认任务点再继续。","作业新增一种文字阅读理解单选题组。预览时每道小题带上共享文章，填写后逐题核对选项和作答字段。","智谱模型列表加入 GLM-5.4，可用于文字和图片题。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -5822,7 +5822,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-03', release = '1.8.17';
+    const verifiedAt = '2026-12-11', release = '1.8.18';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },
@@ -5831,7 +5831,7 @@ return {Typr,md5:this.md5};
         deepseek: { sources: ['https://api-docs.deepseek.com/api/list-models/','https://api-docs.deepseek.com/updates/','https://api-docs.deepseek.com/guides/thinking_mode/','https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/'], models: rows(['deepseek-flash'], 'deepseek', true).concat(rows(['deepseek-v4-pro'], 'deepseek', false)) },
         xiaomi: { sources: ['https://mimo.mi.com/docs/zh-CN/quick-start/summary/model','https://mimo.mi.com/docs/zh-CN/updates/model','https://mimo.mi.com/docs/en-US/updates/model','https://mimo.mi.com/docs/zh-CN/updates/deprecate','https://mimo.mi.com/docs/zh-CN/api/chat/openai-api'], models: rows(['mimo-v2.6-pro','mimo-v2.6-flash','mimo-v2.6-pro-ultraspeed'], 'thinking', true), note: 'UltraSpeed 需相应权限；10 月 21 日按公告下线的 2.5 系列不列入快捷选项。' },
         kimi: { sources: ['https://platform.kimi.com/docs/models','https://platform.kimi.com/docs/guide/use-thinking-models','https://platform.kimi.com/docs/guide/use-reasoning-effort','https://www.kimi.com/help/kimi-api/api-troubleshooting'], models: rows(['kimi-k3.1-pro','kimi-k3'], 'effort-three', true).concat(rows(['kimi-k2.6'], 'thinking', true), rows(['kimi-k3.1-pro-highspeed','kimi-k2.7-code','kimi-k2.7-code-highspeed'], '', true)), note: 'K3 和 K2.7 Code 始终思考；K2.6 可关闭思考。K2 系列自2026-10-31起不向新注册账号开放；已有账号按公告过渡，官方计划12月底下线K2系列。' },
-        zhipu: { sources: ['https://docs.bigmodel.cn/cn/guide/models','https://docs.z.ai/guides/llm/glm-5.3'], models: rows(['glm-5.3'], 'effort-three', false).concat(rows(['glm-5.3-flash','glm-5.3-flashx'],'effort-three',true)), note: '国内与国际平台权限、套餐及上线范围可能不同；FlashX 需相应 API 权限。' },
+        zhipu: { sources: ['https://docs.bigmodel.cn/cn/guide/models/glm-5.4','https://docs.bigmodel.cn/cn/guide/capabilities/thinking','https://docs.z.ai/guides/llm/glm-5.3'], models: rows(['glm-5.4'], 'effort-three', true).concat(rows(['glm-5.3'], 'effort-three', false), rows(['glm-5.3-flash','glm-5.3-flashx'],'effort-three',true)), note: 'GLM-5.4 快捷项适用于智谱国内 API。国内与国际平台权限、套餐及上线范围可能不同；FlashX 需相应 API 权限。' },
         qwen: { sources: ['https://help.aliyun.com/zh/model-studio/models','https://help.aliyun.com/zh/model-studio/batch-inference','https://help.aliyun.com/zh/model-studio/deep-thinking/','https://help.aliyun.com/zh/model-studio/text-generation','https://help.aliyun.com/zh/model-studio/newly-released-models','https://help.aliyun.com/zh/model-studio/model-depreciation','https://help.aliyun.com/zh/model-studio/qwen-omni','https://help.aliyun.com/zh/model-studio/qwen4-max','https://help.aliyun.com/zh/model-studio/glm-5-4-by-zhipu'], models: rows(['qwen4-max','qwen3.8-max','qwen3.8-flash','qwen3.8-27b','qwen3.7-plus','qwen3.7-flash','qwen3.6-plus','qwen3.6-flash','qwen3.5-plus','qwen3.5-flash'], 'qwen', true).concat(rows(['qwen3.8-2.4t-a95b'], '', false), rows(['qwen3.8-omni-flash'], 'qwen-omni', true), rows(['ZHIPU/GLM-5.4','xiaomi/mimo-v2.6-pro-ultraspeed','MiniMax/MiniMax-M3.1-Flash','deepseek-v4.1-flash-1017'], '', true), rows(['qwen3.7-max'], 'qwen', null), rows(['qwen3-vl-plus','qwen3-vl-flash'], '', true)), note: '需匹配百炼地域和业务空间；2.4T 仅思考；Omni 强度存在服务端映射；托管 MiMo 暂用推理默认值，需匹配地域权限。' },
         doubao: { sources: ['https://docs.volcengine.com/docs/ark/model-list?lang=zh','https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh','https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh'], models: rows(['doubao-seed-evolving','doubao-seed-2-1-pro-260915','doubao-seed-2-1-lite-260915','doubao-seed-2-1-pro-260628','doubao-seed-2-1-turbo-260628','doubao-seed-2-0-lite-260428'], 'doubao', true).concat(rows(['deepseek-v4-1-flash-261017','deepseek-v4-1-flash-economy-261017','deepseek-v4-1-flash-260910'], 'deepseek', true), rows(['glm-5-3-flash-260828'], 'effort-three', true), rows(['kimi-k3-1-pro-261024'], '', true)), note: '需先开通模型；专属 ep- 接入点请选择手动填写。Seed 支持思考开关及强度；none/minimal 关闭思考，xhigh/max 映射 high。托管模型按各自参数映射。' },
         siliconflow: { sources: ['https://docs.siliconflow.cn/docs/api/chat-completions-post','https://docs.siliconflow.cn/docs/release-notes/overview','https://www.siliconflow.com/zh-tw/blog/glm-5.3-now-live-on-siliconflow'], models: rows(['zai-org/GLM-5.3'], 'effort-three', false).concat(rows(['deepseek-ai/DeepSeek-V4.1-Flash','deepseek-ai/DeepSeek-V4-Pro','deepseek-ai/DeepSeek-V3.2','Pro/deepseek-ai/DeepSeek-V3.2','Pro/moonshotai/Kimi-K2.6','Qwen/Qwen3.6-27B','Qwen/Qwen3.6-35B-A3B'])), note: 'Pro/zai-org/GLM-5.1 按公告于 2026-11-10 下线。国内/国际目录和权限可能不同，未列出的完整组织/模型 ID 可手动填写。' },

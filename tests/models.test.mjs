@@ -42,6 +42,9 @@ test('native OpenAI, Claude and Gemini use distinct effort locations',()=>{
 });
 test('aggregator capabilities belong to deployment, not copied from model name',()=>{
     assert.equal(build('siliconflow','zai-org/GLM-5.3','low').reasoning_effort,'low');
+    assert.equal(C.model('zhipu','glm-5.4').vision,true);
+    assert.equal(build('zhipu','glm-5.4','max').reasoning_effort,'max');
+    assert.throws(()=>build('zhipu','glm-5.4','disabled'),/不支持/);
     assert.throws(()=>build('siliconflow','deepseek-ai/DeepSeek-V4-Pro','max'),/不支持/);
     assert.throws(()=>A.normalize({...config('deepseek','deepseek-flash','high'),protocol:'anthropic'}),/不支持/);
 });

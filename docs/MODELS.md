@@ -1,3 +1,20 @@
+# 2026-12-11 · 1.8.18 正式版模型目录复核
+
+智谱国内 Chat Completions 增加图文对话 `glm-5.4`，推理强度提供 `low`、`high`、`max`。模型默认启用思考，面板沿用服务端默认值。百炼和其他托管服务继续使用各自发布的 ID。快捷列表共 76 个对话 ID，保留手填型号和已有配置。账号权限、地域可用性和付费调用未实测。 [智谱模型](https://docs.bigmodel.cn/cn/guide/models/glm-5.4) · [智谱思考参数](https://docs.bigmodel.cn/cn/guide/capabilities/thinking)
+
+| 服务商 | 核查记录 |
+| --- | --- |
+| OpenAI | 核对 GPT-6.x 的模型和推理档位。12 月 11 日公告中的 GPT-5 系列停用项未列在快捷目录。 [目录](https://developers.openai.com/api/docs/models) · [更新](https://developers.openai.com/api/docs/changelog) · [下线](https://developers.openai.com/api/docs/deprecations) · [推理](https://developers.openai.com/api/docs/guides/reasoning) |
+| Claude | 目录及弃用公告与本版所用公开型号相符。effort 页直连超时后用网页补查，继续使用 `output_config.effort`。 [目录](https://platform.claude.com/docs/en/models/overview) · [弃用](https://platform.claude.com/docs/en/about-claude/model-deprecations) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini | 核对对话模型、思考参数及 2.5 系列迁移。12 月 10 日发布的 Gemini Transcribe 1 用于转写，未加入对话列表。 [目录](https://ai.google.dev/gemini-api/docs/models) · [更新](https://aistudio.google.com/docs/changelog) · [弃用](https://aistudio.google.com/docs/deprecations) · [思考](https://ai.google.dev/gemini-api/docs/thinking) |
+| DeepSeek | 核对对话 ID 和 `reasoning_effort`，保留当前档位。近期扩展的工具能力不影响快捷对话列表。 [目录](https://api-docs.deepseek.com/api/list-models/) · [更新](https://api-docs.deepseek.com/updates/) · [思考](https://api-docs.deepseek.com/guides/thinking_mode/) |
+| 小米 MiMo | 查阅 V2.6 模型列表、更新与下线公告。中文 Chat API 旧地址未返回正文，用英文兼容接口核对思考开关。 [目录](https://mimo.mi.com/docs/zh-CN/quick-start/summary/model) · [更新](https://mimo.mi.com/docs/en-US/updates/model) · [下线](https://mimo.mi.com/docs/zh-CN/updates/deprecate) · [Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post) |
+| Kimi | 复核 K3 与 K2 的迁移提示及各自支持的参数。K2 的存量账号按公告过渡。 [目录及迁移](https://platform.kimi.com/docs/models) · [思考](https://platform.kimi.com/docs/guide/use-thinking-models) · [推理强度](https://platform.kimi.com/docs/guide/use-reasoning-effort) |
+| 智谱 | 国内 `glm-5.4` 核对普通 Chat 接口和参数，国际平台核对已有 GLM-5.3 文档。套餐和地域权限以账户为准。 [国内目录](https://docs.bigmodel.cn/cn/guide/models) · [国内思考](https://docs.bigmodel.cn/cn/guide/capabilities/thinking) · [国际目录](https://docs.z.ai/guides/llm/glm-5.3) |
+| 百炼 | 核对目录、上架、下线和百炼的思考控制。托管模型仍使用百炼提供的 ID，地域和业务空间需匹配。 [目录](https://help.aliyun.com/zh/model-studio/models) · [上架](https://help.aliyun.com/zh/model-studio/newly-released-models) · [下线](https://help.aliyun.com/zh/model-studio/model-depreciation) · [思考](https://help.aliyun.com/zh/model-studio/deep-thinking/) |
+| 火山方舟 | 核对 Seed、托管对话项和相应思考档位，专属接入点仍可手填。 [目录](https://docs.volcengine.com/docs/ark/model-list?lang=zh) · [更新](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh) · [思考](https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh) |
+| 硅基流动 | 复核公告、现有托管对话项和请求字段，沿用对应参数范围。 [更新及下线](https://docs.siliconflow.cn/docs/release-notes/overview) · [Chat API](https://docs.siliconflow.cn/docs/api/chat-completions-post) |
+
 # 2026-12-03 · 1.8.17 正式版模型目录复核
 
 重查十家服务商的官方模型目录、更新与下线公告及推理参数。百炼快捷列表加入 `qwen4-max` 和华北 2（北京）的 `ZHIPU/GLM-5.4`，共 75 个对话 ID。Qwen4-Max 沿用百炼的 `enable_thinking` 开关，强度留给服务端默认值。百炼托管的 GLM-5.4 沿用服务端推理设置，智谱原站普通 API 开放范围仍待确认。保留手动填写和原有模型设置。 [Qwen4-Max](https://help.aliyun.com/zh/model-studio/qwen4-max) · [百炼 GLM-5.4](https://help.aliyun.com/zh/model-studio/glm-5-4-by-zhipu) · [百炼上架公告](https://help.aliyun.com/zh/model-studio/newly-released-models)
