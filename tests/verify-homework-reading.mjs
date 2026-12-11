@@ -7,6 +7,8 @@ import { chromium } from './browser-runtime.mjs';
 const passage = 'Shared reading passage.<br>Its second paragraph carries a key detail.';
 const options = ['A', 'B', 'C', 'D'];
 const expected = ['C', 'B', 'D', 'A', 'D'];
+const groupId = '91000001';
+const nativeValue = key => 'value-' + key.toLowerCase();
 const children = expected.map((_, index) => {
   const id = '1000000' + index + '-0000-4000-8000-000000000000';
   const rows = options.map(letter => '<div class="clearfix hoverDiv workTextWrap" qid="' + id +
@@ -36,7 +38,7 @@ const counts = page => page.evaluate(() => window.testCounts);
 const selectMode = (page, group, value) =>
   page.locator('[data-choice-group="' + group + '"][data-choice="' + value + '"]').click();
 
-async function scenario(name, test) {
+async function scenario(name, test, alternate = false) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -44,7 +46,33 @@ async function scenario(name, test) {
     page.on('pageerror', error => pageErrors.push(error.message));
     await context.route('**/*', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
     await page.goto('https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork?courseId=fixture-course&workId=fixture-work');
-    await page.evaluate(expected => {
+    await page.evaluate(({ expected, alternate, groupId, values }) => {
+      if (alternate) {
+        const root = document.querySelector('.questionLi');
+        root.removeAttribute('id');
+        root.setAttribute('data', groupId);
+        for (const [index, child] of [...root.querySelectorAll('.reading_answer')].entries()) {
+          child.className = 'stem_answer';
+          child.removeAttribute('qtype');
+          const qid = groupId + ['a', 'b', 'c', 'd', 'e'][index] + '1234567';
+          const heading = document.createElement('h4');
+          heading.className = 'question-stem';
+          heading.textContent = 'Child stem ' + (index + 1) + '?';
+          child.firstElementChild.replaceWith(heading);
+          const input = child.querySelector('input');
+          input.id = input.name = 'answer' + qid;
+          const wrapper = child.lastElementChild;
+          for (const row of [...wrapper.children]) {
+            row.setAttribute('qid', qid);
+            row.setAttribute('qtype', '19');
+            row.setAttribute('onclick', 'addChoice(this);');
+            const marker = row.querySelector('.num_option');
+            marker.setAttribute('data', values[marker.textContent]);
+            child.append(row);
+          }
+          wrapper.remove();
+        }
+      }
       window.unsafeWindow = window;
       document.hasFocus = () => true;
       Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
@@ -73,7 +101,7 @@ async function scenario(name, test) {
       };
       window.addChoice = row => {
         window.testCounts.choice++;
-        const item = row.closest('.reading_answer');
+        const item = row.closest(alternate ? '.stem_answer' : '.reading_answer');
         item.querySelector('.check_answer')?.classList.remove('check_answer');
         const marker = row.querySelector('.num_option');
         marker.classList.add('check_answer');
@@ -87,7 +115,7 @@ async function scenario(name, test) {
       }
       window.saveWork = () => { window.testCounts.save++; return acknowledge('暂时保存成功'); };
       window.submitValidate = () => { window.testCounts.submit++; return acknowledge('作业提交成功'); };
-    }, expected);
+    }, { expected, alternate, groupId, values: Object.fromEntries(options.map(key => [key, nativeValue(key)])) });
     await page.addScriptTag({ content: script });
     await selectMode(page, '学习板块', 'homework');
     await test(page);
@@ -158,6 +186,53 @@ try {
     await page.locator('[data-xxt-question-feedback]').waitFor();
     assert.deepEqual(await counts(page), { models: 0, choice: 0, save: 0, submit: 0 });
   });
+  await scenario('alternate text group previews each stem without writing any native field', async page => {
+    await page.locator('[data-action=solve]').click();
+    await waitStatus(page, '第1.5题：D');
+    const sent = await page.evaluate(() => window.modelQuestions);
+    assert.equal(new Set(sent.map(question => question.id)).size, 5);
+    assert(sent.every((q, i) => q.text.includes('Shared reading passage.') &&
+      q.text.includes('Child stem ' + (i + 1) + '?') && q.options.map(option => option.key).join('') === 'ABCD'));
+    assert.deepEqual(await counts(page), { models: 1, choice: 0, save: 0, submit: 0 });
+  }, true);
+  await scenario('alternate group uses display letters and confirms independent native values before save', async page => {
+    await page.locator('[data-choice=save]').click();
+    await page.locator('[data-action=start]').click();
+    await waitStatus(page, '已观察到暂时保存成功');
+    const states = await page.locator('.readComprehensionQues > .stem_answer').evaluateAll(items => items.map(item => [
+      item.querySelector('.check_answer').textContent, item.querySelector('input[type=hidden]').value
+    ]));
+    assert.deepEqual(states, expected.map(key => [key, nativeValue(key)]));
+    assert.deepEqual(await counts(page), { models: 1, choice: 5, save: 1, submit: 0 });
+  }, true);
+  await scenario('alternate group preserves a conflicting manual choice before writing', async page => {
+    await page.locator('.readComprehensionQues > .stem_answer').last().locator('.hoverDiv').first().click();
+    await page.locator('[data-action=start]').click();
+    await waitStatus(page, '已有作答与AI答案不同');
+    assert.deepEqual(await counts(page), { models: 1, choice: 1, save: 0, submit: 0 });
+    assert.equal(await page.locator('.readComprehensionQues > .stem_answer').last().locator('input').inputValue(), nativeValue('A'));
+  }, true);
+  await scenario('alternate selection without a matching native value cannot finish', async page => {
+    await page.evaluate(() => { window.skipFieldUpdate = true; });
+    await page.locator('[data-choice=save]').click();
+    await page.locator('[data-action=start]').click();
+    await waitStatus(page, '页面选项与作答字段不一致');
+    assert.deepEqual(await counts(page), { models: 1, choice: 1, save: 0, submit: 0 });
+  }, true);
+  await scenario('alternate group refuses a repeated answer field ID', async page => {
+    await page.locator('.readComprehensionQues > .stem_answer input').last().evaluate(input => {
+      input.closest('form').append(input.cloneNode());
+    });
+    await page.locator('[data-action=solve]').click();
+    await waitStatus(page, '作业中有未适配题目');
+    assert.deepEqual(await counts(page), { models: 0, choice: 0, save: 0, submit: 0 });
+  }, true);
+  await scenario('alternate group with shared listening audio is reported before asking a text model', async page => {
+    await page.locator('.mark_name').evaluate(title => title.append(document.createElement('audio')));
+    await page.locator('[data-action=solve]').click();
+    await waitStatus(page, '作业中有未适配题目');
+    assert.deepEqual(await counts(page), { models: 0, choice: 0, save: 0, submit: 0 });
+  }, true);
 } finally {
   await browser.close();
 }

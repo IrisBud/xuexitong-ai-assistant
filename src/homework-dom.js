@@ -24,6 +24,40 @@
   slots.sort((a,b)=>a.number-b.number);
   return slots.length>0&&slots.length<=20&&slots.every((slot,index)=>slot.number===index+1) ? slots : null;
  }
+ function alternateReadingChoice(item,form){
+  const group=item.parentElement,root=group?.parentElement;
+  const parentId=root?.id.replace(/^question/,'')||root?.getAttribute('data')||'';
+  if(!item.matches('.stem_answer')||!group?.matches('.readComprehensionQues')||
+     !root?.matches('.questionLi.singleQuesId')||!/^\d+$/.test(parentId)||
+     (root.hasAttribute('data')&&root.getAttribute('data')!==parentId)||item.closest('form')!==form)return null;
+  const headings=item.querySelectorAll(':scope > .question-stem');
+  const fields=item.querySelectorAll('input');
+  const rows=[...item.querySelectorAll(':scope > .workTextWrap[qid]')];
+  const field=fields[0],qid=rows[0]?.getAttribute('qid')||'';
+  if(headings.length!==1||fields.length!==1||!field.matches('input[type="hidden"]')||
+     field.parentElement!==item||field.form!==form||field.matches(':disabled')||
+     !qid.startsWith(parentId)||qid.length>64||!/^[\da-f-]{8,}$/i.test(qid.slice(parentId.length))||
+     field.id!=='answer'+qid||(field.name&&field.name!==field.id)||
+     field.ownerDocument.querySelectorAll('#'+CSS.escape(field.id)).length!==1||
+     (field.name&&[...form.elements].filter(control=>control.name===field.name).length!==1)||
+     rows.length<2||rows.length>20||item.querySelectorAll('[qid]').length!==rows.length)return null;
+  const values=[];
+  const options=rows.map(row=>{
+   const markers=row.querySelectorAll('.num_option,.num_option_dx');
+   const bodies=row.querySelectorAll('.answer_p');
+   const marker=markers[0],key=plain(marker),value=marker?.getAttribute('data')||'';
+   const role=row.getAttribute('role');
+   if(row.getAttribute('qid')!==qid||row.getAttribute('qtype')!=='19'||(role!==null&&role!=='radio')||
+      !/^\s*(?:return\s+)?addChoice\(\s*this\s*\)\s*;?\s*$/.test(row.getAttribute('onclick')||'')||
+      markers.length!==1||!marker.matches('.num_option:not(.num_option_dx)')||bodies.length!==1||
+      !value||value.trim()!==value||values.includes(value))return null;
+   values.push(value);
+   return {key,text:plain(bodies[0])};
+  });
+  if(options.some(option=>!option))return null;
+  return {heading:headings[0],field,rows,qid,options,values};
+ }
+
  function readingEntries(node,title,number,form){
   const groups=node.querySelectorAll(':scope > .readComprehensionQues');
   if(!title||groups.length!==1)return null;
@@ -34,6 +68,19 @@
   if(!passage)return null;
   const entries=[];
   for(const [index,item] of items.entries()){
+   if(item.matches('.stem_answer')){
+    const choice=alternateReadingChoice(item,form);
+    if(!choice)return null;
+    const {heading,field,rows,qid,options,values}=choice;
+    const stem=heading.innerText.trim();
+    if(!stem||options.some(option=>!/^[A-T]$/.test(option.key)||!option.text)||
+       new Set(options.map(option=>option.key)).size!==options.length)return null;
+    entries.push({element:item,title:heading,rows,readingField:field,readingValues:values,question:{
+     id:'reading-'+qid,number:number+'.'+(index+1),type:'single',
+     text:'阅读材料：\n'+passage+'\n\n小题：\n'+stem,options
+    }});
+    continue;
+   }
    const headings=item.querySelectorAll(':scope > .reader_answer_tit');
    const heading=headings[0],kind=plain(heading?.querySelector(':scope > .read_type'));
    const fields=item.querySelectorAll(':scope > input[type="hidden"]');
@@ -59,13 +106,13 @@
     text:'阅读材料：\n'+passage+'\n\n小题：\n'+stem,options
    }});
   }
-  return entries;
+  return new Set(entries.map(entry=>entry.question.id)).size===entries.length?entries:null;
  }
  function scan(doc){
   const form=doc.querySelector('.fanyaMarking #submitForm');if(!form)return[];
-  return [...form.querySelectorAll('.questionLi.singleQuesId[id^="question"]')].filter(node=>!node.parentElement?.closest('.questionLi')).flatMap(node=>{
+  return [...form.querySelectorAll('.questionLi.singleQuesId:is([id^="question"],[data][typename="阅读理解"])')].filter(node=>!node.parentElement?.closest('.questionLi')).flatMap(node=>{
    const title=node.querySelector(':scope > h3.mark_name'),kind=plain(title?.querySelector('.colorShallow'));
-   const id=node.id,number=node.getAttribute('aria-label')?.match(/题目\s*(\d+)/)?.[1]||plain(title).match(/^(\d+)\./)?.[1]||id;
+   const id=node.id||'question'+node.getAttribute('data'),number=node.getAttribute('aria-label')?.match(/题目\s*(\d+)/)?.[1]||plain(title).match(/^(\d+)\./)?.[1]||id;
    if(node.getAttribute('typename')==='阅读理解'||/^[（(]?阅读理解[）)]?$/.test(kind)){
     return readingEntries(node,title,number,form)||{element:node,title,rows:[],question:{id,number,type:'unsupported',text:plain(title),options:[]}};
    }
@@ -196,9 +243,20 @@
    if(!entry.element.isConnected||fields.length!==1||fields[0]!==field||
       field.disabled||!field.form||field.form!==entry.element.closest('form'))
     throw Error('阅读理解第 '+entry.question.number+' 小题的作答字段已变化，请人工核对。');
+   if(entry.readingValues){
+    const current=alternateReadingChoice(entry.element,field.form);
+    if(!current||current.field!==field||'reading-'+current.qid!==entry.question.id||
+       current.heading!==entry.title||current.rows.length!==entry.rows.length||
+       current.rows.some((row,index)=>row!==entry.rows[index]||current.values[index]!==entry.readingValues[index]||
+        current.options[index].key!==entry.question.options[index].key||
+        current.options[index].text!==entry.question.options[index].text))
+     throw Error('阅读理解第 '+entry.question.number+' 小题的原生选项已变化，请人工核对。');
+   }
    const value=field.value.trim();
    if(!value&&!marked.length)return [];
-   if(marked.length===1&&marked[0]===value)return marked;
+   const selected=entry.question.options.findIndex(option=>option.key===marked[0]);
+   const expected=entry.readingValues?entry.readingValues[selected]:marked[0];
+   if(marked.length===1&&expected===value)return marked;
    throw Error('阅读理解第 '+entry.question.number+' 小题的页面选项与作答字段不一致，请人工核对。');
   }
   const field=entry.element.querySelector('input[type="hidden"][id="answer'+entry.element.id.slice('question'.length)+'"]');
