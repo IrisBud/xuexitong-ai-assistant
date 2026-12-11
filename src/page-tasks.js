@@ -3,16 +3,24 @@
  */
 (() => {
     const D = XxtCodexDom, F = XxtCodexDocuments;
+    const microCoursePath = /^\/ananas\/modules\/zt\/microCourse(?:\/|$)/i;
+    function microCourseUrl(value, base) {
+        if (!value) return false;
+        try {
+            const url = new URL(value, base);
+            return XxtPlatform.isTrustedUrl(url.href) && microCoursePath.test(url.pathname);
+        } catch { return false; }
+    }
     const ownIcons = container => [...container.querySelectorAll('.ans-job-icon')].filter(el => el.closest('.ans-attach-ct') === container);
     const ownFrame = container => [...container.querySelectorAll('iframe')].find(el => el.closest('.ans-attach-ct') === container);
-    function markerKind(container) {
-        const icons = ownIcons(container), frame = ownFrame(container);
+    function markerKind(container, frame = ownFrame(container)) {
+        const icons = ownIcons(container);
         if (icons.some(icon => icon.classList.contains('ans-job-audio')) || container.classList.contains('audioContainer')) return 'audio';
         if (icons.some(icon => icon.classList.contains('ans-job-video')) || container.classList.contains('videoContainer') ||
             [...container.querySelectorAll('video')].some(media => media.closest('.ans-attach-ct') === container)) return 'video';
         const module = frame?.getAttribute('module'), src = frame?.getAttribute('src') || '';
         return module === 'insertbbs' ? 'discussion' :
-            /audio/.test(src) || module === 'insertaudio' ? 'audio' :
+            /audio/.test(src) || module === 'insertaudio' || microCourseUrl(src, frame?.baseURI) ? 'audio' :
             /video/.test(src) || module === 'insertvideo' ? 'video' :
             /work|quiz|exam/.test(src) ? 'check' :
             /pdf|doc|read|screen/.test(src) ? 'document' : 'unknown';
@@ -22,6 +30,7 @@
         return !container ? 'unknown' : ownIcons(container).length ? 'required' : 'optional';
     }
     function mediaTaskPoint(asset) {
+        if (asset.microCourse) return 'required';
         const owner = taskPoint(asset.container);
         return asset.frame?.getAttribute('jobid') || owner === 'required' || taskPoint(asset.video) === 'required' ?
             'required' : owner;
@@ -33,7 +42,9 @@
         // The live video icon is authoritative when a cached wrapper class disagrees.
         // Audio readers can retain a stale aria label after normal platform credit;
         // preserve their existing class-based receipt contract.
-        if (markerKind(container) === 'video' && labels.some(label => /^(?:任务点|任务点未完成)$/.test(label))) return false;
+        const frame = ownFrame(container);
+        if ((markerKind(container, frame) === 'video' || microCourseUrl(frame?.getAttribute('src'), frame?.baseURI)) &&
+            labels.some(label => /^(?:任务点|任务点未完成)$/.test(label))) return false;
         return container.classList.contains('ans-job-finished') || labels.some(label => label === '任务点已完成');
     }
     const mediaKind = media => media?.tagName === 'AUDIO' ? 'audio' : 'video';
@@ -48,6 +59,34 @@
                 !!(media.currentSrc || media.getAttribute('src') || media.querySelector('source[src]') ||
                     (media.id === 'audio_html5_api' && player?.classList.contains('vjs-audio')));
         });
+    }
+    function microCoursePages(asset) {
+        const { frame, container } = asset;
+        if (!D.visible(frame) || !container?.isConnected || frame.closest('.ans-attach-ct') !== container ||
+            (ownFrame(container) !== frame) || (!ownIcons(container).length && !frame.getAttribute('jobid'))) return null;
+        const doc = frame.contentDocument;
+        if (!doc?.body || !microCourseUrl(doc.URL, doc.baseURI)) return null;
+        const wrappers = [...doc.querySelectorAll('.swiper-wrapper')].filter(wrapper =>
+            [...wrapper.children].some(slide => slide.matches('.swiper-slide:not(.swiper-slide-duplicate)')));
+        if (wrappers.length !== 1) return null;
+        const wrapper = wrappers[0], carousel = wrapper.closest('.swiper,.swiper-container') || doc.body;
+        const slides = [...wrapper.children].filter(slide => slide.matches('.swiper-slide:not(.swiper-slide-duplicate)'));
+        const active = slides.filter(slide => slide.classList.contains('swiper-slide-active') && D.visible(slide));
+        const index = active.length === 1 ? slides.indexOf(active[0]) : -1;
+        const audios = [...(active.length === 1 ? active[0].querySelectorAll('audio.annex-audio-bot') : [])];
+        const controls = scope => [...scope.querySelectorAll('a.next,.swiper-button-next')].filter(control =>
+            D.visible(control) && !control.closest('.swiper-slide') &&
+            (!control.closest('.swiper,.swiper-container') || control.closest('.swiper,.swiper-container') === carousel));
+        const local = controls(carousel);
+        const buttons = local.length ? local : controls(doc.body);
+        const next = buttons.length === 1 ? buttons[0] : null;
+        const href = next?.matches('a') ? next.getAttribute('href')?.trim() : '';
+        const samePage = !href || /^javascript:\s*(?:void\(0\))?;?$/i.test(href) ||
+            (href.startsWith('#') && next.href.split('#')[0] === doc.URL.split('#')[0]);
+        const canTurn = D.enabled(next) && samePage &&
+            !next.matches('[disabled],[download],.swiper-button-disabled,.swiper-button-lock') &&
+            (!next.target || next.target === '_self');
+        return { doc, slides, index, audios, next: canTurn ? next : null };
     }
     function scan(root) {
         const videos = [], documents = [], questions = [], markers = [], loading = [];
@@ -73,10 +112,17 @@
                 if (!icon) continue;
                 markers.push({ element: wrapper, kind: markerKind(wrapper), done: complete(wrapper), label: icon.getAttribute('aria-label') || '任务点' });
             }
-            for (const [index, frame] of [...doc.querySelectorAll('iframe')].filter(D.visible).entries()) {
+            for (const [index, frame] of [...doc.querySelectorAll('iframe')].filter(frame =>
+                D.visible(frame) || microCourseUrl(frame.getAttribute('src'), frame.baseURI)).entries()) {
                 if (frame.closest('[data-xxt-codex-panel]')) continue;
                 const childPath = `${path}/${index}`, before = videos.length;
                 const src = frame.getAttribute('src') || '';
+                if (microCourseUrl(src, frame.baseURI)) {
+                    videos.push({ id: `microCourse:${childPath}/${frame.getAttribute('jobid') || ''}`,
+                        mediaKind: 'audio', microCourse: true, video: null, win: frame.contentWindow,
+                        root: frame.contentWindow, frame, container: frame.closest('.ans-attach-ct') });
+                    continue;
+                }
                 visit(frame.contentWindow, childPath, frame, skipDocuments || files.some(entry => entry.element === frame || entry.element.contains(frame)), depth + 1,
                     frame.closest('.ans-attach-ct') || inheritedContainer);
                 if (/\/modules\/(video|audio)\//.test(src) && videos.length === before) {
@@ -127,5 +173,5 @@
             D.visible(button) && !button.disabled && button.getAttribute('aria-disabled') !== 'true' &&
             (button.title === '重播' || D.text(button).trim() === '重播')) || null;
     }
-    globalThis.XxtPageTasks = { scan, complete, steps, replayControl, taskPoint, mediaTaskPoint, playable, mediaKind, mediaLabel };
+    globalThis.XxtPageTasks = { scan, complete, steps, replayControl, taskPoint, mediaTaskPoint, playable, mediaKind, mediaLabel, microCoursePages };
 })();

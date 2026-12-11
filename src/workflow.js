@@ -57,6 +57,7 @@
     const awaitingReviewAssets = new Set(), awaitingReviewMarkers = new Set(), awaitingReviewChapters = new Set();
     let recoverySerial = 0, recovering = false;
     const videoSettlements = new Map();
+    const microCourseProgress = new Map();
     const remoteSettlementRequests = new Set();
     let remoteSettlementMedia = '';
     let parentReadingFiles = false;
@@ -258,10 +259,11 @@
         topicOwner?.cancel(); topicOwner = null; topicReportedTask = '';
         discussionOwner?.cancel(); skippedDiscussions.clear();
         pageReviewNeeded = false; pageSignature = ''; pageChangedAt = Date.now(); pageBlockedAt = 0;
+        if (microCourseProgress.size) pageVideo?.pause();
         stepTransition = null; currentCard = ''; stepDone = new Set(); pageVideo = null;
         activeKnowledgeTask = null;
         completedFileAssets.clear(); skippedAssets.clear(); skippedMarkers.clear(); skippedQuizWindows.clear();awaitingReviewAssets.clear();awaitingReviewMarkers.clear();
-        videoSettlements.clear();advancedMedia.clear();
+        videoSettlements.clear();advancedMedia.clear();microCourseProgress.clear();
         if (coursePage() && task) {
             // iframe WindowProxy objects survive navigation. Retire the old
             // chapter's workers before their ended/finished state can be added
@@ -572,6 +574,17 @@
     function completedOptionalMedia(asset) { return asset.optionalState === 'skippable'; }
     function videoDone(asset) {
         if (skippedAssets.has(asset.id)) return true;
+        if (asset.microCourse) {
+            if (!P.complete(asset.container)) return false;
+            const progress = microCourseProgress.get(asset.frame);
+            if (!progress) return true;
+            if (document.visibilityState !== 'visible' || !document.hasFocus()) return false;
+            const current = P.microCoursePages(asset);
+            return !!progress.finishedAt && current?.doc === progress.doc &&
+                current.slides[current.index] === progress.slide &&
+                current.audios.length === progress.audios.length &&
+                current.audios.every((audio, index) => audio === progress.audios[index] && audio.ended);
+        }
         try { if (Q.find(asset.win.document)) return false; } catch {}
         if (quizFrames.has(asset.win)) return false;
         // A native ended event or worker message is only playback evidence.
@@ -678,7 +691,7 @@
         }
         currentCard = id; expectedCheckTask = ''; expectedVideoTask = ''; expectedDocumentTask = '';
         activeKnowledgeTask = null;
-        videoSettlements.clear();advancedMedia.clear();
+        videoSettlements.clear();advancedMedia.clear();microCourseProgress.clear();
         skippedAssets.clear(); skippedMarkers.clear(); skippedQuizWindows.clear();awaitingReviewAssets.clear();awaitingReviewMarkers.clear();
         completedFileAssets.clear();
         documentReportedTask = ''; topicReportedTask = ''; navigationRequested = false; videoFinishProbe = null;
@@ -714,7 +727,7 @@
     }
     function settleEndedVideos(view) {
         for (const asset of view.videos) {
-            if (skippedAssets.has(asset.id)) continue;
+            if (asset.microCourse || skippedAssets.has(asset.id)) continue;
             // Never borrow a sibling's task icon, nor infer completion from the clock text.
             if (asset.taskPoint !== 'required') continue;
             const audio = asset.mediaKind === 'audio', label = audio ? '音频' : '视频';
@@ -772,6 +785,98 @@
         }
         return false;
     }
+    async function playMicroCourse(asset) {
+        const current = P.microCoursePages(asset);
+        const progress = microCourseProgress.get(asset.frame);
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+            pageVideo?.pause();
+            for (const key of ['turnAt', 'finishedAt', 'movedAt']) if (progress?.[key]) progress[key] = Date.now();
+            notify('请回到课程页面，继续播放微课音频。');
+            return true;
+        }
+        if (!current || current.index < 0) {
+            pageVideo?.pause();
+            if (progress?.turnAt && uiTimedOut(progress.turnAt, 20000))
+                pause('未确认微课已翻到下一页，请核对原生翻页。', false);
+            else if (progress?.turnAt) notify('正在等待微课切到下一页…');
+            else return blockPage('正在等待微课页面和当前音频就绪');
+            return true;
+        }
+        const { doc, slides, index, audios, next } = current, slide = slides[index];
+        const state = progress || { doc, slides, slide, index };
+        microCourseProgress.set(asset.frame, state);
+        if (state.doc !== doc || state.slides.length !== slides.length ||
+            state.slides.some((item, i) => item !== slides[i]) ||
+            (state.turnAt ? index !== state.index && index !== state.index + 1 : slide !== state.slide)) {
+            pause('微课页面或页序已变化，请核对当前页后再开始。', false);
+            return true;
+        }
+        if (state.turnAt) {
+            if (index === state.index) {
+                if (uiTimedOut(state.turnAt, 20000)) pause('未确认微课已翻到下一页，请核对原生翻页。', false);
+                else notify('正在等待微课切到下一页…');
+                return true;
+            }
+            Object.assign(state, { slide, index, turnAt: 0, audios: null, audio: null, lastTime: 0, movedAt: 0 });
+        }
+        if (state.audios && (state.audios.length !== audios.length || state.audios.some((item, i) => item !== audios[i]))) {
+            pause('当前微课页的音频列表已变化，请核对后再继续。', false);
+            return true;
+        }
+        if (!audios.length || audios.some(audio => !audio.currentSrc && !audio.getAttribute('src') && !audio.querySelector('source[src]')))
+            return blockPage(`正在等待微课第 ${index + 1}/${slides.length} 页音频加载`);
+        state.audios ||= audios;
+        const audio = audios.find(item => !item.ended);
+        if (!audio) {
+            pageBlockedAt = 0;
+            if (index === slides.length - 1) {
+                state.finishedAt ||= Date.now();
+                if (uiTimedOut(state.finishedAt, 23000)) pause('微课音频已播完，任务点仍未确认，请核对平台状态。', false);
+                else notify('微课音频已播完，等待平台确认任务点…');
+                return true;
+            }
+            if (!next) {
+                pause('无法确认微课的原生下一页按钮，请手动核对。', false);
+                return true;
+            }
+            beforeClick();
+            state.turnAt = Date.now();
+            next.click();
+            notify('正在等待微课切到下一页…');
+            return true;
+        }
+        if (state.finishedAt || audio.error) {
+            pause(state.finishedAt ? '末页音频状态已变化，请核对微课。' : '微课音频加载或播放失败，请核对当前页。', false);
+            return true;
+        }
+        pageBlockedAt = 0;
+        if (state.audio !== audio || audio.currentTime > state.lastTime)
+            Object.assign(state, { audio, lastTime: audio.currentTime, movedAt: Date.now() });
+        if (uiTimedOut(state.movedAt, 30000)) {
+            pause('微课音频长时间没有进度，请核对当前页。', false);
+            return true;
+        }
+        if (pageVideo !== audio) { pageVideo?.pause(); pageVideo = audio; }
+        if (audio.paused && !pagePlaying) {
+            beforeClick();
+            applyMediaRate(audio);
+            pagePlaying = true;
+            const playEpoch = epoch;
+            try {
+                await audio.play();
+                if (playEpoch !== epoch || stopped || quietNow()) audio.pause();
+            } catch (error) {
+                if (playEpoch !== epoch) return true;
+                if (error?.name === 'NotAllowedError') { audioBlocked(); return true; }
+                if (error?.name !== 'AbortError') {
+                    pause('当前微课音频无法播放，请核对当前页。', false);
+                    return true;
+                }
+            } finally { pagePlaying = false; }
+        }
+        if (!stopped) notify(`正在播放微课第 ${index + 1}/${slides.length} 页音频…`);
+        return true;
+    }
     async function coordinatePage() {
         activeKnowledgeTask=null;
         if(verificationBlocked()){holdVerification();return true;}
@@ -780,6 +885,7 @@
         const loadingMedia = pendingMediaStep(view);
         if (loadingMedia) return blockPage(`正在等待本页${loadingMedia === 'audio' ? '音频' : '视频'}组件加载，确认就绪后再处理测验…`, 90000);
         if(selectedVideoAdvance===90)for(const asset of view.videos){
+            if (asset.microCourse) continue;
             const agent=[...frames].find(([source,entry])=>entry.kind==='video'&&covers(asset,source,'video'));
             const media=asset.video||agent?.[1],key=asset.video||(agent&&`${agent[1].nonce}/${agent[1].mediaId}`);
             if(!key||advancedMedia.has(key)||media?.ended||!P.complete(asset.container)||!videoDone(asset)||!XxtCodexCore.videoAdvanceReached(media,90))continue;
@@ -809,6 +915,7 @@
             activeKnowledgeTask={kind:'video',asset:pending};
             pageReviewNeeded = true;
             expectedVideoTask = task; expectedDocumentTask = ''; expectedCheckTask = '';
+            if (pending.microCourse) return playMicroCourse(pending);
             if (pending.video) {
                 pageBlockedAt = 0;
                 const video = pending.video;
@@ -2001,7 +2108,7 @@
             if (stepTransition) return;
             const view = pageInventory();
             const video = view.videos.find(asset => !videoDone(asset));
-            if (entry.kind === 'video' && (!video || video.optionalState === 'waiting' || !covers(video, source, 'video'))) return;
+            if (entry.kind === 'video' && (!video || video.microCourse || video.optionalState === 'waiting' || !covers(video, source, 'video'))) return;
             if (entry.kind === 'document') {
                 if (video || pendingMediaStep(view)) return;
                 const file = view.documents.find(asset => !fileDone(asset));
@@ -2078,7 +2185,14 @@
         if(manual)forceRate.releaseAll(true);
         if (previewClient || previewWorker) { if (!manual) return; cancelPreview('已切换到自动模式，预览已取消。'); }
         if (unloaded) { notify('页面运行已结束，请刷新课程页后重新点击“开始自动”。'); return; }
-        if (manual) { startedVideos = new WeakSet(); for (const entry of frames.values()) if (entry.kind === 'video') entry.running = false; }
+        if (manual) {
+            startedVideos = new WeakSet();
+            for (const state of microCourseProgress.values()) {
+                if (state.movedAt) state.movedAt = Date.now();
+                if (state.finishedAt) state.finishedAt = Date.now();
+            }
+            for (const entry of frames.values()) if (entry.kind === 'video') entry.running = false;
+        }
         if (!recovery) { apiFailureShown=false;apiFailureUntil=0;retryQueue=null; recoverySerial++; recovering = false; inFlight?.abort(); XxtAi.cancelImageTest(); videoLines?.reset(); }
         if (isTop && coursePage()) sessionStorage.setItem(autoKey, '1');
         if (quietNow()) { suspendForQuiet(); resumeAfterQuiet = true; notify('已预约：夜间休息中，07:00 后自动开始（北京时间）'); return; }

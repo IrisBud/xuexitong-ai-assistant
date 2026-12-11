@@ -9,7 +9,7 @@ const cases=['verify-late-media-loading.mjs','verify-chapter-worker-loading.mjs'
 cases.splice(cases.indexOf('verify-nontask-media.mjs') + 1, 0, 'verify-mixed-media.mjs');
 cases.splice(cases.indexOf('verify-updates.mjs') + 1, 0, 'verify-question-feedback.mjs');
 const results=[];
-cases.push('verify-homework-real-choices.mjs','verify-codebuddy-connection.mjs','verify-ai-theme-connection.mjs','verify-no-home-panel.mjs','verify-panel-motion.mjs','verify-landscape-themes.mjs','verify-tab-mute.mjs','verify-course-hub.mjs','verify-course-queue-bridge.mjs','verify-page-tasks.mjs');
+cases.push('verify-homework-real-choices.mjs','verify-codebuddy-connection.mjs','verify-ai-theme-connection.mjs','verify-no-home-panel.mjs','verify-panel-motion.mjs','verify-landscape-themes.mjs','verify-tab-mute.mjs','verify-course-hub.mjs','verify-course-queue-bridge.mjs','verify-page-tasks.mjs','verify-microcourse-audio.mjs');
 cases.push("verify-issue8.mjs","verify-video-taskpoint.mjs","verify-course-hub-theme.mjs","verify-school-platform.mjs","verify-school-coordination.mjs");
 const runtimeSHA256=createHash('sha256').update(await readFile(resolve(root,'dist/xuexitong-ai-assistant.user.js'))).digest('hex');
 let prior=null;
