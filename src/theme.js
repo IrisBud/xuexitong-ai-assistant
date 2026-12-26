@@ -319,7 +319,7 @@
             const enabled = mode.value === 'on';
             status.textContent = enabled ? '学习流程 · 多模型接入' : '学习流程 · 不接入 AI';
             routingNote.hidden=selectedSummary.hidden=!enabled; aiForm.hidden = !enabled;applySkin();
-            for (const action of ['connect','solve']) actions.querySelector(`[data-action="${action}"]`).disabled = !enabled;
+            for (const action of ['connect','solve']) { const button = actions.querySelector(`[data-action="${action}"]`); button.disabled = !enabled; if (enabled) button.removeAttribute('title'); else button.title = '“不接入 AI”模式下不可用；可在「接口」的运行模式中切换为接入 AI。'; }
             modeNote.textContent = enabled ? '使用自己的模型接口作答，测试与答题可能产生 API 费用。' : '无需 Key，直接开始。处理音视频、文献和专题；题目记录后跳过，视频弹题可能导致当前视频未完成。';
         };
         mode.onchange = () => { onAiChange(); GM_setValue('xxt-ai-enabled', mode.value === 'on'); updateMode(); output.textContent = '运行模式已保存，点击“开始自动”继续。'; };
@@ -332,21 +332,21 @@
         for(const [value,label]of [[90,'90%'],[100,'100%（完整播放）']]){const option=document.createElement('option');option.value=String(value);option.textContent=label;advance.append(option);}
         advance.value=String(XxtCodexCore.normalizeVideoAdvance(videoAdvance));advance.onchange=()=>onVideoAdvanceChange(XxtCodexCore.normalizeVideoAdvance(advance.value));
         advanceLabel.append(document.createTextNode('视频播放至'),advance);advanceLabel.style.cssText='flex-basis:100%;width:100%';
-        const advanceHint=document.createElement('small');advanceHint.dataset.videoAdvanceHint='true';advanceHint.textContent='达到所选进度且平台确认任务点完成后，再进入下一项；未确认会继续播放。';advanceHint.style.cssText='display:block;flex-basis:100%;line-height:1.6;opacity:.8';
+        const advanceHint=document.createElement('small');advanceHint.dataset.videoAdvanceHint='true';advanceHint.textContent='达到所选进度且平台确认任务点完成后，再进入下一项；未确认会继续播放。';advanceHint.className='xxt-setting-hint';
         const forceInput = document.createElement('input'); forceInput.type = 'checkbox'; forceInput.checked = !!forceRateEnabled; forceInput.dataset.setting = 'force-rate';
         forceInput.onchange = () => onForceRateChange?.(forceInput.checked);
-        const forceLabel = document.createElement('label'); forceLabel.append(forceInput,document.createTextNode('强制倍速（高风险）'));
-        const forceHint = document.createElement('span'); forceHint.dataset.setting = 'force-rate-status'; forceHint.style.cssText = 'display:block;width:100%;font-size:12px;line-height:1.5';
+        const forceLabel = make('label','xxt-check-setting'); forceLabel.append(forceInput,document.createTextNode('强制倍速（高风险）'));
+        const forceHint = make('span','xxt-setting-hint'); forceHint.dataset.setting = 'force-rate-status';
         forceHint.textContent = forceRateEnabled ? '按需强制已启用：先普通倍速，受限时再强制；请开始自动。' : '此功能默认关闭；仅改变播放速度，任务点是否完成以平台为准。';
         const mutedInput = document.createElement('input'); mutedInput.type = 'checkbox'; mutedInput.dataset.setting = 'muted'; mutedInput.checked = muted;
         mutedInput.onchange = () => onMutedChange(mutedInput.checked);
-        const mutedLabel = document.createElement('label'); mutedLabel.append(mutedInput,document.createTextNode('静音播放'));
+        const mutedLabel = make('label','xxt-check-setting'); mutedLabel.append(mutedInput,document.createTextNode('静音播放'));
         mutedLabel.title='优先将当前浏览器标签页静音；不支持时保留播放器静音。';
-        const audioHint=document.createElement('small');audioHint.dataset.audioStatus='';audioHint.style.cssText='display:block;flex-basis:100%;line-height:1.6;opacity:.8';audioHint.textContent='正在确认标签页静音…';
+        const audioHint=make('small','xxt-setting-hint');audioHint.dataset.audioStatus='';audioHint.textContent='正在确认标签页静音…';
         const quiet = document.createElement('input'); quiet.type = 'checkbox'; quiet.dataset.setting = 'quiet'; quiet.checked = GM_getValue('xxt-quiet-enabled',true);
         quiet.onchange = () => { GM_setValue('xxt-quiet-enabled',quiet.checked); onQuietChange(); };
-        const quietLabel = document.createElement('label'); quietLabel.append(quiet,document.createTextNode('23:00—07:00 休息'));
-        const duration = document.createElement('span'); duration.textContent = '文档 30 秒 · 专题每项 90 秒'; settings.append(rateLabel,advanceLabel,advanceHint,forceLabel,mutedLabel,duration,quietLabel,forceHint,audioHint);
+        const quietLabel = make('label','xxt-check-setting'); quietLabel.append(quiet,document.createTextNode('23:00—07:00 休息'));
+        const duration = make('span','xxt-setting-hint'); duration.textContent = '文档 30 秒 · 专题每项 90 秒'; settings.append(rateLabel,advanceLabel,advanceHint,duration,forceLabel,forceHint,mutedLabel,audioHint,quietLabel);
         const shortAnswerControls=globalThis.XxtShortAnswer?XxtShortAnswer.controls(onShortAnswerChange):null;
         if(shortAnswerControls)settings.append(shortAnswerControls);
         const discussionControls=globalThis.XxtDiscussion?XxtDiscussion.controls(onAiChange):null;

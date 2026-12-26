@@ -1,3 +1,20 @@
+# 2026-12-26 · 1.8.19 正式版模型目录复核
+
+快捷列表保留已有配置和手动输入。账号权限、地域和计费以服务商为准。
+
+| 服务商 | 核查记录 |
+| --- | --- |
+| OpenAI | 新增 GPT-6.3 Astra，沿用五档推理强度。 [目录](https://developers.openai.com/api/docs/models) · [更新](https://developers.openai.com/api/docs/changelog) · [下线](https://developers.openai.com/api/docs/deprecations) · [推理](https://developers.openai.com/api/docs/guides/reasoning) |
+| Claude | 新增 Opus 5.6 和 Sonnet 5.6，沿用 effort 设置。 [目录](https://platform.claude.com/docs/en/models/overview) · [弃用](https://platform.claude.com/docs/en/about-claude/model-deprecations) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini | 新增 Helium，提供 low 到 xhigh。保留旧 Argon 设置，提示迁移到 Carbon。 [目录](https://ai.google.dev/gemini-api/docs/models) · [更新](https://aistudio.google.com/docs/changelog) · [弃用](https://aistudio.google.com/docs/deprecations) · [思考](https://ai.google.dev/gemini-api/docs/thinking) |
+| DeepSeek | 1214 更新沿用 deepseek-flash。 [目录](https://api-docs.deepseek.com/api/list-models/) · [更新](https://api-docs.deepseek.com/updates/) · [思考](https://api-docs.deepseek.com/guides/thinking_mode/) |
+| 小米 MiMo | V2.6 列表和下线公告已查，旧 Chat API 链接未返回接口正文，保留已有设置。 [目录](https://mimo.mi.com/docs/zh-CN/quick-start/summary/model) · [更新](https://mimo.mi.com/docs/en-US/updates/model) · [下线](https://mimo.mi.com/docs/zh-CN/updates/deprecate) · [Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post) |
+| Kimi | 复核 K3.1 Pro 的推理强度和 K2 兼容项。 [目录及迁移](https://platform.kimi.com/docs/models) · [思考](https://platform.kimi.com/docs/guide/use-thinking-models) · [推理强度](https://platform.kimi.com/docs/guide/use-reasoning-effort) |
+| 智谱 | 保留国内 GLM-5.4 与国际 GLM-5.3 的区分。 [国内目录](https://docs.bigmodel.cn/cn/guide/models) · [国内思考](https://docs.bigmodel.cn/cn/guide/capabilities/thinking) · [国际目录](https://docs.z.ai/guides/llm/glm-5.3) |
+| 百炼 | 新增 DeepSeek V4.1 Flash 1214 和万擎托管项，沿用服务端默认推理设置。 [目录](https://help.aliyun.com/zh/model-studio/models) · [上架](https://help.aliyun.com/zh/model-studio/newly-released-models) · [下线](https://help.aliyun.com/zh/model-studio/model-depreciation) · [思考](https://help.aliyun.com/zh/model-studio/deep-thinking/) |
+| 火山方舟 | 增加 261214 标准与经济版 ID。 [目录](https://docs.volcengine.com/docs/ark/model-list?lang=zh) · [更新](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh) · [思考](https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh) |
+| 硅基流动 | 核对更新公告及 Chat 请求参数，保留已有型号。 [更新及下线](https://docs.siliconflow.cn/docs/release-notes/overview) · [Chat API](https://docs.siliconflow.cn/docs/api/chat-completions-post) |
+
 # 2026-12-11 · 1.8.18 正式版模型目录复核
 
 智谱国内 Chat Completions 增加图文对话 `glm-5.4`，推理强度提供 `low`、`high`、`max`。模型默认启用思考，面板沿用服务端默认值。百炼和其他托管服务继续使用各自发布的 ID。快捷列表共 76 个对话 ID，保留手填型号和已有配置。账号权限、地域可用性和付费调用未实测。 [智谱模型](https://docs.bigmodel.cn/cn/guide/models/glm-5.4) · [智谱思考参数](https://docs.bigmodel.cn/cn/guide/capabilities/thinking)

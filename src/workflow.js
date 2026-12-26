@@ -2410,7 +2410,7 @@
                         globalThis.XxtAssistantTheme.testResult(button,result);
                     }
                 } catch (error) { notify(error.message); }
-                finally { clearInterval(connectionTimer);connectionNotice?.remove();if(action==='connect'){button.disabled=false;button.textContent=label;} }
+                finally { clearInterval(connectionTimer);connectionNotice?.remove();if(action==='connect'){button.disabled=!aiEnabled();button.textContent=label;} }
             });
             actions.append(button);
         }

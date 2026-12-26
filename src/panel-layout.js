@@ -60,6 +60,9 @@
         [data-workspace] .xxt-status-card pre{font-size:12px!important;line-height:1.65!important;max-height:76px!important;overflow-y:auto!important;scrollbar-width:thin}
         [data-workspace] .xxt-workspace-grid{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;min-height:0;flex:1}
         [data-workspace] .xxt-workspace-rail{min-width:0;min-height:0;border-right:1px solid var(--line)}
+        [data-workspace] .xxt-workspace-rail[data-overflow=end]{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),#0000);mask-image:linear-gradient(#000 calc(100% - 28px),#0000)}
+        [data-workspace] .xxt-workspace-rail[data-overflow=start]{-webkit-mask-image:linear-gradient(#0000,#000 28px);mask-image:linear-gradient(#0000,#000 28px)}
+        [data-workspace] .xxt-workspace-rail[data-overflow=both]{-webkit-mask-image:linear-gradient(#0000,#000 28px,#000 calc(100% - 28px),#0000);mask-image:linear-gradient(#0000,#000 28px,#000 calc(100% - 28px),#0000)}
         [data-workspace] .xxt-workspace-nav{display:flex;flex-direction:column;gap:6px;min-width:0}
         [data-workspace] .xxt-workspace-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:44px;min-height:49px;padding:5px 3px;border:1px solid transparent;background:transparent;box-shadow:none;border-radius:11px;font-size:10px;color:var(--muted);transition:none}
         [data-workspace] .xxt-workspace-nav button svg{width:19px;height:19px}
@@ -77,12 +80,37 @@
         [data-workspace] .xxt-workspace-pane .xxt-skin-picker{padding:10px 0;gap:6px;flex-wrap:wrap;background:transparent;backdrop-filter:none;border:0}
         [data-workspace] .xxt-workspace-pane [data-xxt-hub]{width:100%;min-width:0}
         [data-workspace] .xxt-workspace-pane [data-xxt-hub] ol{max-height:none}
-        [data-workspace] .xxt-workspace-pane .xxt-foreground-note{font-size:10px;padding:9px;margin:8px 0;line-height:1.7}
+        [data-workspace] .xxt-workspace-pane .xxt-foreground-note{font-size:11px;padding:9px;margin:8px 0;line-height:1.7}
         [data-workspace] .xxt-workspace-pane .xxt-settings{margin-top:8px}
         [data-workspace] .xxt-layout-idle{font-size:11px;line-height:1.75;color:var(--muted);padding:12px 0}
-        @media(min-width:601px) and (max-height:720px){
-          [data-workspace] .xxt-workspace-rail{overflow-y:auto;scrollbar-width:none}
+        [data-workspace] .xxt-collapsed-status{display:none}
+        [data-workspace][data-layout-collapsed=true] .xxt-head .xxt-version{display:none}
+        [data-workspace][data-layout-collapsed=true] .xxt-collapsed-status:not(:empty){display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+        [data-workspace] .xxt-collapsed-status::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75}
+        [data-workspace] .xxt-collapsed-status:is([data-status=running],[data-status=error]){color:var(--ink)}
+        [data-workspace] .xxt-collapsed-status[data-status=running]::before{background:var(--accent);opacity:1}
+        [data-workspace] .xxt-collapsed-status[data-status=error]::before{background:#e5484d;opacity:1}
+        @media(min-width:601px) and (max-height:800px){
+          [data-workspace] .xxt-workspace-rail{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+          [data-workspace] .xxt-workspace-rail::-webkit-scrollbar{display:none}
           [data-workspace] .xxt-workspace-nav button:focus-visible{outline-offset:-2px}
+          [data-workspace] .xxt-head{padding-top:12px;padding-bottom:12px}
+          [data-workspace] .xxt-body{padding:10px 12px;gap:8px}
+          [data-workspace] .xxt-fixed-controls .xxt-mode-dock{margin-bottom:6px}
+          [data-workspace] .xxt-fixed-controls .xxt-mode-rail button{min-height:34px;padding:4px 6px 6px;font-size:15px}
+          [data-workspace] .xxt-fixed-controls .xxt-mode-rail svg{width:19px;height:19px}
+          [data-workspace] .xxt-fixed-controls .xxt-mode-rail button[aria-pressed=true]::after{bottom:4px}
+          [data-workspace] .xxt-fixed-controls .xxt-actions{margin-bottom:7px;gap:6px}
+          [data-workspace] .xxt-fixed-controls .xxt-actions button{min-height:32px;padding:6px 8px!important}
+          [data-workspace] .xxt-fixed-controls .xxt-state{margin-bottom:4px}
+          [data-workspace] .xxt-status-card{padding:8px 11px}
+          [data-workspace] .xxt-status-top{margin-bottom:2px}
+          [data-workspace] .xxt-status-symbol{width:20px;height:20px}
+          [data-workspace] .xxt-status-card pre{max-height:60px!important}
+          [data-workspace] .xxt-workspace-nav{gap:3px}
+          [data-workspace] .xxt-workspace-nav button{min-height:41px;padding:3px;gap:2px}
+          [data-workspace] .xxt-workspace-nav button svg{width:17px;height:17px}
+          [data-xxt-codex-panel] .xxt-workspace-support{margin-top:4px}
         }
         @media(max-width:600px){
           [data-xxt-codex-panel][data-workspace]{width:calc(100vw - 32px)!important;right:16px!important}
@@ -154,6 +182,8 @@
             rail.append(support);
         }
         grid.append(rail,pages);body.append(fixed,grid);
+        const railFade=()=>{const max=getComputedStyle(rail).overflowY==='visible'?0:rail.scrollHeight-rail.clientHeight,state=max<=1?'':rail.scrollTop<=1?'end':rail.scrollTop>=max-1?'start':'both';if((rail.dataset.overflow||'')===state)return;if(state)rail.dataset.overflow=state;else delete rail.dataset.overflow;};
+        rail.addEventListener('scroll',railFade,{passive:true});const railObserver=new ResizeObserver(railFade);railObserver.observe(rail);railObserver.observe(nav);
         function placeHub(host){
             empty.hidden=true;
             const settings=host.querySelector('[data-hub-settings]');
@@ -179,6 +209,11 @@
         positionQuick();
         const check=slots.updates.querySelector('[data-update-check]'),output=slots.updates.querySelector('[data-update-status]');
         const fold=panel.querySelector('.xxt-fold'),originalFold=fold.onclick;
+        const collapsedStatus=document.createElement('span');collapsedStatus.className='xxt-collapsed-status';collapsedStatus.dataset.collapsedStatus='true';collapsedStatus.setAttribute('role','status');
+        const statusBadge=slots.statusCard?.querySelector('.xxt-status-badge'),apiWarning=slots.statusCard?.querySelector('[data-api-warning]');
+        const syncCollapsedStatus=()=>{const failed=!!apiWarning&&!apiWarning.hidden,text=failed?'AI 调用未成功':statusBadge?.textContent||'',state=failed?'error':slots.statusCard?.dataset.status||'';if(collapsedStatus.textContent!==text)collapsedStatus.textContent=text;if(collapsedStatus.dataset.status!==state)collapsedStatus.dataset.status=state;};
+        (header.querySelector('.xxt-version')||header.lastElementChild)?.after(collapsedStatus);syncCollapsedStatus();
+        const statusMirror=new MutationObserver(syncCollapsedStatus);if(slots.statusCard)statusMirror.observe(slots.statusCard,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-status','hidden']});
         function constrain(){
             if(!panel.isConnected)return;
             const box=panel.getBoundingClientRect();
@@ -191,9 +226,9 @@
         const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!slots.updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
         const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(slots.updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
         const media=matchMedia('(max-width:600px)'),orientation=()=>nav.setAttribute('aria-orientation',media.matches?'horizontal':'vertical');orientation();media.addEventListener('change',orientation);
-        window.addEventListener('resize',constrain);
+        window.addEventListener('resize',constrain);window.addEventListener('resize',railFade);
         const api={activate,placeHub,placePreview,get active(){return active;}};instances.set(panel,api);
-        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();updateObserver.disconnect();headerObserver.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);},{once:true});
+        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();updateObserver.disconnect();headerObserver.disconnect();railObserver.disconnect();statusMirror.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);window.removeEventListener('resize',railFade);},{once:true});
         return api;
     }
     globalThis.XxtPanelLayout={attach,placeHub(panel,host){const ui=instances.get(panel);if(ui)ui.placeHub(host);else (panel.querySelector('.xxt-body')||panel).append(host);},placePreview(panel,box){const ui=instances.get(panel);if(ui)ui.placePreview(box);else panel.querySelector('.xxt-status-card').after(box);},activate(panel,key){instances.get(panel)?.activate(key);}};
