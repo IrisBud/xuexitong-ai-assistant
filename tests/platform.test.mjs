@@ -54,3 +54,39 @@ test('native SHA-256 errors are not treated as a successful verification',async(
     const api=insecureCrypto({subtle:{digest(){return Promise.reject(Error('rejected'))}}});
     await assert.rejects(api.sha256Hex(new Uint8Array()),/rejected/);
 });
+
+function tabAdapter(GM_saveTab,GM_getTab){
+    const scope={GM_saveTab,GM_getTab,setTimeout,clearTimeout};
+    vm.runInNewContext(readFileSync(new URL('../src/compat.cjs',import.meta.url),'utf8'),scope);
+    return scope.XxtCompat.saveTab;
+}
+test('Tampermonkey acknowledgement does not require a second tab read',async()=>{
+    let reads=0;
+    const save=tabAdapter((tab,done)=>done(),()=>{reads++;});
+    assert.equal(await save({q:1},'q',500,'timeout'),true);
+    assert.equal(reads,0);
+});
+test('ScriptCat waits for the matching queue even when keys are reordered',async()=>{
+    let reads=0,writes=0;
+    const save=tabAdapter(()=>{writes++;return Promise.resolve();},done=>{
+        reads++;
+        done({q:{items:reads===1?['B','A']:['A','B'],index:0}});
+    });
+    assert.equal(await save({q:{index:0,items:['A','B']}},'q',2000,'timeout'),true);
+    assert.deepEqual([writes,reads],[1,2]);
+});
+test('unchanged preview files cannot acknowledge removal or a different handoff',async()=>{
+    const save=tabAdapter(()=>{},done=>done({files:{handoff:'old'}}));
+    await assert.rejects(save({},'files',320,'not removed'),/not removed/);
+    await assert.rejects(save({files:{handoff:'new'}},'files',320,'stale'),/stale/);
+});
+test('preview removal is confirmed only when tab storage responds without the slot',async()=>{
+    let reads=0;
+    const save=tabAdapter(()=>{},done=>done(++reads===1?undefined:{queue:1}));
+    assert.equal(await save({queue:1},'files',2000,'timeout'),true);
+    assert.equal(reads,2);
+});
+test('failed writes and silent reads do not authorize navigation',async()=>{
+    await assert.rejects(tabAdapter(()=>Promise.reject(Error('failed')),()=>{})({},'q',500,'timeout'),/failed/);
+    await assert.rejects(tabAdapter(()=>{},()=>{})({q:1},'q',250,'timeout'),/timeout/);
+});

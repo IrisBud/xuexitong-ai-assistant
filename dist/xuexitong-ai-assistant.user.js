@@ -1127,7 +1127,48 @@ globalThis.XxtRelease = {"version":"1.8.19","date":"2026-12-26","channel":"stabl
         return root.XxtSha256(bytes);
     }
     const sha256Hex = async bytes => [...await sha256Bytes(bytes)].map(v => v.toString(16).padStart(2,'0')).join('');
-    const api = {randomUUID, sha256Bytes, sha256Hex};
+    // Tampermonkey acknowledges the callback. ScriptCat may return immediately
+    // without calling it, so verify the changed slot before allowing navigation.
+    function sameTabValue(a,b) {
+        if(a===b)return true;
+        if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+        const keys=Object.keys(a);
+        return keys.length===Object.keys(b).length && keys.every(key=>Object.hasOwn(b,key)&&sameTabValue(a[key],b[key]));
+    }
+    function saveTab(tab, slot, timeoutMs, message) {
+        return new Promise((resolve,reject)=>{
+            let timer, finished=false;
+            const timeout=setTimeout(()=>finish(new Error(message)),timeoutMs);
+            function finish(error) {
+                if(finished)return;
+                finished=true;
+                clearTimeout(timeout);
+                clearTimeout(timer);
+                if(error)reject(error);else resolve(true);
+            }
+            function verify() {
+                if(finished)return;
+                try {
+                    GM_getTab(current=>{
+                        if(finished)return;
+                        try {
+                            if(current && typeof current==='object' &&
+                                Object.hasOwn(current,slot)===Object.hasOwn(tab,slot) &&
+                                sameTabValue(current[slot],tab[slot])) {
+                                finish();
+                            } else timer=setTimeout(verify,150);
+                        } catch(error){finish(error);}
+                    });
+                } catch(error){finish(error);}
+            }
+            try {
+                const pending=GM_saveTab(tab,()=>finish());
+                pending?.catch?.(error=>finish(error || new Error(message)));
+                if(!finished)timer=setTimeout(verify,100);
+            } catch(error){finish(error);}
+        });
+    }
+    const api = {randomUUID, sha256Bytes, sha256Hex, saveTab};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.XxtCompat = api;
 })(globalThis);
@@ -9761,7 +9802,14 @@ startxref
     @media(forced-colors:active){#xxt-course-hub .xxt-body{background:Canvas;color:CanvasText}#xxt-course-hub .xxt-hub-nav button[aria-selected=true]{outline:1px solid Highlight}#xxt-course-hub .xxt-hub-course-title{color:CanvasText}}
     `;(document.head||document.documentElement).append(styles);
     function status(text){if(statusNode)statusNode.textContent=text;}
-    function save(){if(!tab||typeof GM_saveTab!=='function')return Promise.resolve(false);tab.xxtCourseQueue=queue?structuredClone(queue):null;queueSignature='';renderQueue();return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('队列保存未确认，请手动重试')),5000);GM_saveTab(structuredClone(tab),()=>{clearTimeout(timeout);resolve(true);});}).catch(error=>{if(queue)queue.state='paused';status(error.message);return false;});}
+    function save(){
+        if(!tab||typeof GM_saveTab!=='function')return Promise.resolve(false);
+        tab.xxtCourseQueue=queue?structuredClone(queue):null;
+        queueSignature='';
+        renderQueue();
+        return XxtCompat.saveTab(structuredClone(tab),'xxtCourseQueue',5000,'队列保存未确认，请手动重试')
+            .catch(error=>{if(queue)queue.state='paused';status(error.message);return false;});
+    }
     function queueProblem(){
         if(!queue)return '尚未创建课程队列，请先在课程列表勾选课程，再点“开始所选课程”。';
         if(queue.v!==1||!Array.isArray(queue.items)||!queue.items.length||queue.items.length>80||!Array.isArray(queue.results)||!Number.isInteger(queue.index)||queue.index<0||queue.index>queue.items.length)return '课程队列记录不完整，请重新选择课程。';
@@ -10891,7 +10939,7 @@ startxref
         });
     }
     const readTab=()=>tabStorage(done=>GM_getTab(done));
-    const saveTab=tab=>tabStorage(done=>GM_saveTab(tab,done));
+    const saveTab=tab=>XxtCompat.saveTab(tab,materialsSlot,4000,importError);
     async function takePreviewFiles(raw){
         const tab=await readTab();
         const stored=tab?.[materialsSlot];
@@ -12558,7 +12606,7 @@ startxref
     }
     function audioStatus() {
         const state=tabAudio?.status(); const output=panel?.querySelector('[data-audio-status]');
-        if(output && state) output.textContent = state.state==='off' ? '脚本静音已关闭；原有手动标签页静音仍保留。' : state.state==='tab' ? '已确认浏览器标签页静音。' : state.state==='pending' ? '正在确认标签页静音，确认前保留播放器静音…' : '标签页静音不可用，已保留播放器静音；可重新勾选重试。';
+        if(output && state) output.textContent = state.state==='off' ? '脚本静音已关闭；原有手动标签页静音仍保留。' : state.state==='tab' ? '已确认浏览器标签页静音。' : state.state==='pending' ? '正在确认标签页静音，确认前保留播放器静音…' : !state.supported ? '当前脚本管理器不支持标签页静音，已使用播放器静音。' : '标签页静音不可用，已保留播放器静音；可重新勾选重试。';
     }
     function keepMediaMuted(event) {
         if(event.type==='play'&&verificationBlocked()){holdVerification();return;}

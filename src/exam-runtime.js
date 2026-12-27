@@ -20,7 +20,7 @@
         });
     }
     const readTab=()=>tabStorage(done=>GM_getTab(done));
-    const saveTab=tab=>tabStorage(done=>GM_saveTab(tab,done));
+    const saveTab=tab=>XxtCompat.saveTab(tab,materialsSlot,4000,importError);
     async function takePreviewFiles(raw){
         const tab=await readTab();
         const stored=tab?.[materialsSlot];

@@ -1144,7 +1144,7 @@
     }
     function audioStatus() {
         const state=tabAudio?.status(); const output=panel?.querySelector('[data-audio-status]');
-        if(output && state) output.textContent = state.state==='off' ? '脚本静音已关闭；原有手动标签页静音仍保留。' : state.state==='tab' ? '已确认浏览器标签页静音。' : state.state==='pending' ? '正在确认标签页静音，确认前保留播放器静音…' : '标签页静音不可用，已保留播放器静音；可重新勾选重试。';
+        if(output && state) output.textContent = state.state==='off' ? '脚本静音已关闭；原有手动标签页静音仍保留。' : state.state==='tab' ? '已确认浏览器标签页静音。' : state.state==='pending' ? '正在确认标签页静音，确认前保留播放器静音…' : !state.supported ? '当前脚本管理器不支持标签页静音，已使用播放器静音。' : '标签页静音不可用，已保留播放器静音；可重新勾选重试。';
     }
     function keepMediaMuted(event) {
         if(event.type==='play'&&verificationBlocked()){holdVerification();return;}

@@ -89,7 +89,14 @@
     @media(forced-colors:active){#xxt-course-hub .xxt-body{background:Canvas;color:CanvasText}#xxt-course-hub .xxt-hub-nav button[aria-selected=true]{outline:1px solid Highlight}#xxt-course-hub .xxt-hub-course-title{color:CanvasText}}
     `;(document.head||document.documentElement).append(styles);
     function status(text){if(statusNode)statusNode.textContent=text;}
-    function save(){if(!tab||typeof GM_saveTab!=='function')return Promise.resolve(false);tab.xxtCourseQueue=queue?structuredClone(queue):null;queueSignature='';renderQueue();return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('队列保存未确认，请手动重试')),5000);GM_saveTab(structuredClone(tab),()=>{clearTimeout(timeout);resolve(true);});}).catch(error=>{if(queue)queue.state='paused';status(error.message);return false;});}
+    function save(){
+        if(!tab||typeof GM_saveTab!=='function')return Promise.resolve(false);
+        tab.xxtCourseQueue=queue?structuredClone(queue):null;
+        queueSignature='';
+        renderQueue();
+        return XxtCompat.saveTab(structuredClone(tab),'xxtCourseQueue',5000,'队列保存未确认，请手动重试')
+            .catch(error=>{if(queue)queue.state='paused';status(error.message);return false;});
+    }
     function queueProblem(){
         if(!queue)return '尚未创建课程队列，请先在课程列表勾选课程，再点“开始所选课程”。';
         if(queue.v!==1||!Array.isArray(queue.items)||!queue.items.length||queue.items.length>80||!Array.isArray(queue.results)||!Number.isInteger(queue.index)||queue.index<0||queue.index>queue.items.length)return '课程队列记录不完整，请重新选择课程。';

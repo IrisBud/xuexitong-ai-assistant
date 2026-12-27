@@ -18,7 +18,48 @@
         return root.XxtSha256(bytes);
     }
     const sha256Hex = async bytes => [...await sha256Bytes(bytes)].map(v => v.toString(16).padStart(2,'0')).join('');
-    const api = {randomUUID, sha256Bytes, sha256Hex};
+    // Tampermonkey acknowledges the callback. ScriptCat may return immediately
+    // without calling it, so verify the changed slot before allowing navigation.
+    function sameTabValue(a,b) {
+        if(a===b)return true;
+        if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+        const keys=Object.keys(a);
+        return keys.length===Object.keys(b).length && keys.every(key=>Object.hasOwn(b,key)&&sameTabValue(a[key],b[key]));
+    }
+    function saveTab(tab, slot, timeoutMs, message) {
+        return new Promise((resolve,reject)=>{
+            let timer, finished=false;
+            const timeout=setTimeout(()=>finish(new Error(message)),timeoutMs);
+            function finish(error) {
+                if(finished)return;
+                finished=true;
+                clearTimeout(timeout);
+                clearTimeout(timer);
+                if(error)reject(error);else resolve(true);
+            }
+            function verify() {
+                if(finished)return;
+                try {
+                    GM_getTab(current=>{
+                        if(finished)return;
+                        try {
+                            if(current && typeof current==='object' &&
+                                Object.hasOwn(current,slot)===Object.hasOwn(tab,slot) &&
+                                sameTabValue(current[slot],tab[slot])) {
+                                finish();
+                            } else timer=setTimeout(verify,150);
+                        } catch(error){finish(error);}
+                    });
+                } catch(error){finish(error);}
+            }
+            try {
+                const pending=GM_saveTab(tab,()=>finish());
+                pending?.catch?.(error=>finish(error || new Error(message)));
+                if(!finished)timer=setTimeout(verify,100);
+            } catch(error){finish(error);}
+        });
+    }
+    const api = {randomUUID, sha256Bytes, sha256Hex, saveTab};
     if (typeof module === 'object' && module.exports) module.exports = api;
     else root.XxtCompat = api;
 })(globalThis);
