@@ -1,5 +1,7 @@
 # 超星学习通 · 学习助手
 
+一款适用于超星学习通的免费开源浏览器脚本，支持自动播放课程、阅读资料、章节测验、作业辅助、课程讨论和多门课程连续学习。需要辅助答题时，可以接入自己的 AI 模型。
+
 > **目前脚本最新版本为 1.8.19，请已安装脚本的用户尽快更新。** 旧版若无法检查更新，请从 [GitHub 最新发行](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) 覆盖原脚本并保留设置。安装后刷新学习页。
 
 用着顺手，欢迎点个 [Star⭐](https://github.com/IrisBud/xuexitong-ai-assistant/stargazers)~ 也可以 [![支持作者](docs/support-badge.svg)](docs/SUPPORT.md)
@@ -11,11 +13,7 @@
 [![一键安装 / 更新脚本](docs/readme/install.svg)](https://raw.githubusercontent.com/IrisBud/xuexitong-ai-assistant/main/dist/xuexitong-ai-assistant.user.js)
 [![打开使用手册](docs/readme/manual.svg)](https://irisbud.github.io/xuexitong-ai-assistant/)
 
-<a id="三步跑起来"></a>
-<a id="安装学习助手"></a>
-<a id="第一次使用从哪里打开学习助手"></a>
-
-<a id="先跑起来"></a>
+<a id="三步跑起来"></a><a id="安装学习助手"></a><a id="第一次使用从哪里打开学习助手"></a><a id="先跑起来"></a>
 
 ## 安装步骤/使用教程
 
@@ -23,13 +21,11 @@
 2. **装脚本。** 点上面的“一键安装 / 更新脚本”，在油猴确认页点安装或更新。装好后刷新学习通页面。
 3. **打开具体小节。** 进入课程 → 章节 → 点击“1.1”“1.2”这样的小节名称，右下角出现“学习助手”。课程首页和目录页没有学习面板。
 
-<a id="配置-ai"></a>
-<a id="模型配置"></a>
+<a id="配置-ai"></a><a id="模型配置"></a>
 
 只看视频、读资料，选“不接入 AI”，直接点“开始自动”。需要辅助答题，先到“接口”区保存自己的[模型配置](https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html)，点“测试 AI”，通过后再开始。
 
-<details>
-<summary>安装按钮打不开，或只显示一整页代码？</summary>
+<details><summary>安装按钮打不开，或只显示一整页代码？</summary>
 
 下载 [源码 ZIP](https://github.com/IrisBud/xuexitong-ai-assistant/archive/refs/heads/main.zip) 并解压，用记事本打开 `dist/xuexitong-ai-assistant.user.js`，复制全部代码，粘到油猴编辑器后保存。更新时覆盖原脚本，保留已有设置。源码 ZIP 不能作为油猴备份包导入。
 
@@ -37,27 +33,26 @@
 
 </details>
 
-<a id="能干什么"></a>
-
-<a id="能做哪些事"></a>
+<details><summary>可以使用脚本猫（ScriptCat）吗？</summary><p>可以尝试用脚本猫打开上方的「一键安装 / 更新脚本」。推荐使用油猴，脚本猫的完整兼容性还待测试。遇到问题欢迎<a href="https://github.com/IrisBud/xuexitong-ai-assistant/issues">反馈</a>。</p></details>
+<details><summary>使用脚本需要付费吗？</summary><p>脚本免费开源。看视频、听音频和阅读资料无需配置 AI。使用 AI 答题时，可以选择模型或接入已有账号，测试和答题可能产生费用，具体以服务商的计费规则为准。</p></details>
+<details><summary>手机和平板可以使用吗？</summary><p>手机和平板的兼容性尚未确认。建议使用电脑端 Chrome 或 Edge 浏览器，安装教程以电脑端操作为例。</p></details>
+<a id="能干什么"></a><a id="能做哪些事"></a>
 
 ## 功能
 <!-- 功能核对版本：1.8.19 -->
 
 遇到未适配的章节、作业或考试题目，可从面板生成结构报告并反馈。 [看反馈步骤](https://irisbud.github.io/xuexitong-ai-assistant/guides/troubleshooting.html#question-feedback)
 
-- **课程学习：** 视频、音频、PDF / Word 和专题阅读，支持静音与倍速。小节已打勾或同页有独立任务点时，确认无任务点的音视频可免播，仍逐部分核对必修内容和检测题。
-  已适配的微课音频可逐页播放。
-- **章节测验与作业（作业为测试版）：** 支持已适配题型的答案预览、填写、暂存和提交，作业支持 UEditor 编程题、原生 C/C++ 代码块、已适配的文字阅读理解单选题及图片选项。
+- **课程学习：** 自动播放视频和音频，阅读 PDF、Word 及专题资料。支持静音、倍速、微课逐页播放和自动切换章节，可识别必修任务并跳过符合条件的选看内容。
+- **章节测验与作业（作业为测试版）：** 支持 AI 答题、答案预览、自动填写、暂存与提交。可处理常见客观题、填空题、简答题，以及部分阅读理解、图片选项和 C/C++ 编程题。
 - **章节与课程讨论：** 章节讨论可设置回复字数。课程讨论支持回复话题、发布课程问题和学习收获。
-- **考试辅助（测试版）：** 支持开始前导入参考资料、整卷预览和逐题复核，可调整复查确定度阈值。使用范围见[考试教程](https://irisbud.github.io/xuexitong-ai-assistant/guides/answers.html#exam)。
+- **考试辅助（测试版）：** 支持导入参考资料、整卷生成答案、查看逐题解析，并自动标记 AI 把握较低的题目，方便集中复查。使用范围见[考试教程](https://irisbud.github.io/xuexitong-ai-assistant/guides/answers.html#exam)。
 - **课程安排：** 支持章节搜索、跳过记录、集中补做和多门课程队列。只学本课，无需先建队列。
 - **模型与外观：** 文字、图片接口可分开配置，支持主流服务商、自定义接口、本地 Codex 和 WorkBuddy / CodeBuddy。可切换彩虹等面板主题。
 
 ![学习助手：打开一节课，开始学习](docs/readme/guide-cover.svg)
 
-<a id="开始前记住这几件事"></a>
-<a id="建议将课程页保持在前台"></a>
+<a id="开始前记住这几件事"></a><a id="建议将课程页保持在前台"></a>
 
 ## 最近更新
 
@@ -68,6 +63,12 @@
 | 1.8.17 · 2026-12-03 | **1.8.17：[考试]开始前可导入参考资料**<br>逐题页和整卷预览页都能先导入资料，再开始考试辅助。 |
 | 1.8.16 · 2026-12-02 | **1.8.16：[课程]修复队列卡在「章节」目录**<br>进入章节目录后，能从独立加载的列表打开还有任务点的小节。 |
 | 1.8.15 · 2026-12-01 | **1.8.15：[课程]修复队列卡在「任务」页**<br>开始课程队列后自动切到「章节」，优先打开有待办任务点的小节。更新说明先显示摘要，再列详情。 |
+
+<details>
+<summary>展开查看历史更新</summary>
+
+| 版本 | 变化 |
+| --- | --- |
 | 1.8.14 · 2026-12-01 | **1.8.14：[更新]题目反馈与首次启动检查**<br>遇到未适配题目可从面板直接采集并反馈。每次打开学习页后首次点开始时检查更新。历版更新日志也改写了。 |
 | 1.8.13 · 2026-11-30 | **1.8.13：[章节]同页优先播放必修音视频**<br>同页选看的音视频可跳过，助手继续播放有任务点的内容。播放器重新加载时会等它准备好。 |
 | 1.8.12 · 2026-11-29 | **1.8.12：[章节]跳过已完成小节的选看内容**<br>打过勾的小节里，确认属于选看的音视频可跳过播放，助手继续查看其余内容。 |
@@ -94,6 +95,8 @@
 | 1.7.6 · 2026-10-29 | **1.7.6：[作业]修复多选题识别**<br>修复部分作业多选题被当成未知题型的问题。 |
 | 1.7.5 · 2026-10-28 | **1.7.5：[章节]等待慢加载播放器**<br>慢加载的播放器会等准备好，切换小节后重新检查播放器。 |
 
+</details>
+
 [最新正式版](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) · [完整更新记录](CHANGELOG.md) · [历史版本](docs/HISTORY.md) · [安装后怎么更新](https://irisbud.github.io/xuexitong-ai-assistant/guides/start.html#update)
 
 ## 反馈与贡献
@@ -111,4 +114,4 @@ IrisBud 有权授权的原创代码和文档采用 [MIT 许可证](LICENSE)。�
 
 [全部教程](https://irisbud.github.io/xuexitong-ai-assistant/) · [数据与使用范围](https://irisbud.github.io/xuexitong-ai-assistant/guides/privacy.html) · [验证记录](docs/VALIDATION.md)
 
-请按课程和考试规则使用。正式考试及未适配题目由你处理，保存、提交、任务点和成绩请到学习通核对。
+考试辅助适用于课程练习和允许使用 AI 的测验。请遵守学校及任课教师的规定，并在学习通核对保存、提交、任务点和成绩。
