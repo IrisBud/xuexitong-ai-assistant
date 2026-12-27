@@ -20,6 +20,17 @@
         codebuddy: { label: '本地 CodeBuddy / WorkBuddy', protocol: 'codebuddy', baseUrl: 'http://127.0.0.1:18764', vision: true }
     };
     const defaults = { provider: 'openai', ...presets.openai, model: '', key: '', jsonMode: false, reasoning: '', maxTokens: 8192 };
+    // Inspect parsed IP literals only. Hostnames and public IPs require TLS.
+    function isLanHttp(address) {
+        let url;
+        try { url = new URL(address); } catch { return false; }
+        if (url.protocol !== 'http:') return false;
+        const host = url.hostname;
+        if (/^\[f[cd][0-9a-f]{2}:/.test(host)) return true;
+        if (!/^\d+\.\d+\.\d+\.\d+$/.test(host)) return false;
+        const [a,b] = host.split('.').map(Number);
+        return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    }
     function normalize(value = {}) {
         const c = { ...defaults, ...value };
         if (!presets[c.provider] || !['chat','responses','anthropic','gemini','codex','codebuddy'].includes(c.protocol)) throw new Error('服务商或 API 协议无效');
@@ -29,7 +40,9 @@
         let url; try { url = new URL(c.baseUrl); } catch { throw new Error('Base URL 格式无效'); }
         if (url.username || url.password || url.search || url.hash) throw new Error('Base URL 不能携带账号、查询参数或片段');
         const loopback = ['127.0.0.1','localhost','[::1]'].includes(url.hostname);
-        if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) throw new Error('远程 API 必须使用 HTTPS；HTTP 仅限本机地址');
+        if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:') && !isLanHttp(url.href))
+            throw new Error('公网 API 和域名必须使用 HTTPS；HTTP 仅限本机或局域网私有 IP');
+        if (url.protocol === 'http:') c.baseUrl = url.href.replace(/\/+$/, '');
         if (['codex','codebuddy'].includes(c.protocol) && !loopback) throw new Error('本地 CLI 桥接仅支持本机地址');
         if (!c.key || /[\r\n]/.test(c.key)) throw new Error(['codex','codebuddy'].includes(c.protocol) ? '请填写本地连接码' : '请填写 API Key');
         if (!['codex','codebuddy'].includes(c.protocol) && (!c.model || c.model.length > 200 || /[\r\n]/.test(c.model))) throw new Error('请填写服务商实际可用的模型 ID');
@@ -272,7 +285,7 @@
         imageProbe = {promise,abort(){cancelled=true;job?.abort();}};
         return imageProbe;
     }
-    const api = { presets, defaults, normalize, build, parse, load, request, transport, testImages, cancelImageTest, catalog, imageConfig, testSelected };
+    const api = { presets, defaults, isLanHttp, normalize, build, parse, load, request, transport, testImages, cancelImageTest, catalog, imageConfig, testSelected };
     if (typeof module === 'object' && module.exports) module.exports = api;
     root.XxtAi = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

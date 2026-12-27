@@ -68,3 +68,17 @@ test('transport success, probe, cancellation, redacted HTTP errors and text obfu
  await assert.rejects(A.request('/solve',{...payload,questions:[{...q,obfuscated:true}]}).promise,/特殊字体/);assert.equal(calls,before);
  await assert.rejects(A.request('/solve',{...payload,questions:[{...q,imageKey:'1111111111111111'}]}).promise,/包含图片/);assert.equal(calls,before);
 });
+test('LAN HTTP accepts only private IPv4 and IPv6 ULA alongside existing loopback',()=>{
+ for(const host of ['10.1.2.3','172.16.0.1','172.31.255.254','192.168.1.50','[fd12:abcd::5]','[fc00::1]','localhost','127.0.0.1','[::1]']){
+  const baseUrl='http://'+host+':11434/v1';
+  assert.equal(A.build({...config('chat'),baseUrl:baseUrl+'/'},null,true).url,baseUrl+'/chat/completions');
+ }
+ for(const host of ['11.1.2.3','172.15.255.255','172.32.0.1','192.169.0.1','0.0.0.0','100.64.0.1','169.254.169.254','192.168.1.1.example.com','abc.local','8.8.8.8','[::ffff:808:808]','[2001:db8::1]','[fe80::1]']){
+  assert.throws(()=>A.build({...config('chat'),baseUrl:'http://'+host+'/v1'},null,true),/HTTPS/);
+ }
+ assert.equal(A.normalize(config('chat')).baseUrl,'https://api.example.invalid/v1');
+});
+test('LAN does not allow CLI bridges, embedded credentials or URL parameters',()=>{
+ for(const protocol of ['codex','codebuddy'])assert.throws(()=>A.normalize({...config('codex'),provider:protocol,protocol,baseUrl:'http://192.168.1.1:18763'}),/本机/);
+ for(const baseUrl of ['http://key@192.168.1.1','http://192.168.1.1/v1?x=key','http://10.2.3.4/#key','http://192.168.1.1@public.example/v1'])assert.throws(()=>A.normalize({...config('chat'),baseUrl}));
+});

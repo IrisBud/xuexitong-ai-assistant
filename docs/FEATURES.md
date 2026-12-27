@@ -592,7 +592,7 @@ AI 会参考最近几轮已匹配的历史反馈重新作答。若候选仍与�
 | --- | --- |
 | 服务商 | 选择预设，更换后填写对应模型和密钥 |
 | 接口协议 | OpenAI Chat Completions、Responses、Claude Messages、Gemini generateContent、本地 Codex |
-| Base URL | 基础接口地址，不带 `/chat/completions` 等具体请求路径；远程使用 HTTPS，HTTP 仅允许本机回环地址 |
+| Base URL | 基础接口地址，不带 `/chat/completions` 等具体请求路径；公网使用 HTTPS，HTTP 支持本机和局域网私有 IP |
 | 模型 | 从当前服务商下拉选择准确 ID，或选择手动填写；不把显示名称当作 API ID |
 | API Key / 本地连接码 | API 模式填自己的 Key；Codex 模式填本机桥接连接码 |
 | 最大输出 token | 默认 8192，可填 256–32768；是上限而非固定消耗，仍受模型限制 |

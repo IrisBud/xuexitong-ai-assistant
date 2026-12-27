@@ -16,7 +16,7 @@ API Key 通过油猴 `GM_setValue('xxt-ai-config', ...)` 保存在脚本管理�
 
 ## 脚本需要哪些权限
 
-- `GM_xmlhttpRequest`、`@connect *`：访问使用者设置的 API。远程地址强制 HTTPS，HTTP 只允许本机回环地址；URL 禁止携带用户名、密码、查询参数。使用匿名请求、不带浏览器 Cookie，配置拒绝跳转，并校验最终响应主机。
+- `GM_xmlhttpRequest`、`@connect *`：访问使用者设置的 API。公网地址强制 HTTPS，HTTP 仅限本机回环地址和局域网私有 IP（RFC 1918、IPv6 ULA）。HTTP 明文传输，仅在可信网络使用。本地 CLI 桥接仍限回环地址；URL 禁止携带用户名、密码、查询参数。使用匿名请求、不带浏览器 Cookie，配置拒绝跳转，并校验最终响应主机。
 - `GM_getValue/GM_setValue`：用户的 AI 配置、皮肤（`xxt-ui-skin`）、倍速、静音、休息偏好及答题状态（包括失败尝试的题目快照、答案与得分）；也保存专题目标地址、目录进度、已完成项、当前累计时长和随机任务关联。
 - `GM_openInTab`：打开文献预览或专题阅读标签，只关闭脚本自己持有的标签句柄。专题页通过脚本存储接续目录与前台计时，不向 AI 发送阅读正文。
 - `unsafeWindow`：与课程播放器、frame 协调；不读取登录凭据。

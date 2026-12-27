@@ -113,6 +113,14 @@
         customHelp.append(customGuide); fields.provider.closest('label').after(customHelp);
         field('protocol','接口协议',[['chat','OpenAI Chat Completions'],['responses','OpenAI Responses'],['anthropic','Claude Messages'],['gemini','Gemini generateContent'],['codex','本地 Codex'],['codebuddy','本地 CodeBuddy / WorkBuddy']]);
         field('baseUrl','Base URL（不带具体接口路径）');
+        const lanNotice = document.createElement('small');
+        lanNotice.dataset.lanNotice = 'true';
+        lanNotice.textContent = '局域网 HTTP 会明文传输 API Key、题目和所选资料。请仅在可信网络使用，优先选择 HTTPS。';
+        fields.baseUrl.closest('label').after(lanNotice);
+        function updateLanNotice() {
+            lanNotice.hidden = !A.isLanHttp(fields.baseUrl.value);
+        }
+        fields.baseUrl.addEventListener('input',updateLanNotice);
         const modelPicker = document.createElement('select'); modelPicker.dataset[visionSlot ? 'visionModelPicker' : 'aiModelPicker'] = 'true';
         const modelLabel = document.createElement('label'); modelLabel.textContent = '模型'; modelLabel.append(modelPicker); form.append(modelLabel);
         field('model','手动填写模型 ID'); fields.model.autocomplete = 'off'; fields.model.spellcheck = false;
@@ -120,6 +128,7 @@
         field('key','API Key / 本地连接码'); fields.key.type = 'password'; fields.key.autocomplete = 'off';
         const keyHelp=document.createElement('small');keyHelp.dataset.aiKeyHelp='true';fields.key.closest('label').after(keyHelp);
         function updateKeyHelp(){
+            updateLanNotice();
             customHelp.hidden = fields.provider.value !== 'custom';
             const local=['codex','codebuddy'].includes(fields.protocol.value);fields.key.placeholder=local?'请输入本地服务生成的连接码':'请输入该服务商的 API Key';keyHelp.replaceChildren();keyHelp.hidden=!local;if(!local)return;
             if(fields.protocol.value==='codebuddy'){

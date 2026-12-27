@@ -8,7 +8,7 @@ const browser=await chromium.launchPersistentContext(resolve(out,'profile'),{cha
 const page=await browser.newPage();
 await page.route('**/*',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<style>body{background:#eef2f8}</style><div id="coursetree"><div class="posCatalog_active"><span class="posCatalog_name">界面验证</span></div></div>'}));
 await page.addInitScript(()=>{
- window.unsafeWindow=window; window.__requests=[]; window.__gm=JSON.parse(sessionStorage.getItem('models-test-store')||'{}');
+ window.unsafeWindow=window; window.__requests=[]; window.__gm={'xxt-quiet-enabled':false,...JSON.parse(sessionStorage.getItem('models-test-store')||'{}')};
  window.GM_getValue=(k,f)=>window.__gm[k]??f;
  window.GM_setValue=(k,v)=>{window.__gm[k]=structuredClone(v);sessionStorage.setItem('models-test-store',JSON.stringify(window.__gm));};
  window.GM_xmlhttpRequest=spec=>{window.__requests.push(JSON.parse(spec.data||'{}'));setTimeout(()=>spec.onload({status:200,responseText:JSON.stringify({choices:[{message:{content:'{"ok":true}'}}]})}),0);return {abort(){}};};
