@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.19
+// @version      1.8.20
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.19","date":"2026-12-26","channel":"stable","summary":"[面板]矮屏显示更完整，修复内容左偏和选中项看不清","changes":["窗口高度不超过 800 像素时（如 1366×768 笔记本），面板上部更紧凑，下方工作区更高。左侧五区入口可以上下滚动，被遮住的一端会渐隐。","打开「接口」设置或点进输入框后，面板内容不再向左偏移。","奶龙、奶蛙主题里，选中的「章节」「作业」「考试」看得清了。「学习」区的「视频播放至」下拉框显示完整选项，各项设置说明紧跟在对应开关下面。","选「不接入 AI」时，鼠标移到灰色的「测试 AI」「预览 AI 答案」上会显示原因。「测试 AI」进行中切到「不接入 AI」，测试结束后「测试 AI」保持灰色。","面板收起后，标题栏显示当前运行状态，例如「等待开始」「正在处理」。"]};
+globalThis.XxtRelease = {"version":"1.8.20","date":"2026-12-28","channel":"stable","summary":"[兼容性]修复脚本猫跨页接续，支持局域网 HTTP 接口","changes":["脚本猫用户勾选多门课程后，可以从课程列表进入章节并继续学习下一门课。修复了点击「开始所选课程」后提示「队列保存未确认」的问题。","在考试逐题页导入参考资料后，点击「开始考试辅助」，资料会随同一份答卷进入整卷预览。切换到其他答卷时需重新导入。","脚本猫使用播放器静音。油猴在浏览器支持时继续使用标签页静音。","「接口」支持用局域网私有 IP 连接 HTTP 模型服务，例如 http://192.168.1.50:11434/v1。HTTP 会明文传输密钥和题目，请仅在可信网络使用。公网接口仍需 HTTPS。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -5863,7 +5863,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-26', release = '1.8.19';
+    const verifiedAt = '2026-12-28', release = '1.8.20';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6.3-astra','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },

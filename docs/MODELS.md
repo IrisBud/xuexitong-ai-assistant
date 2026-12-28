@@ -1,3 +1,20 @@
+# 2026-12-28 · 1.8.20 正式版模型目录复核
+
+保留 84 个对话型号及手动输入。
+
+| 服务商 | 核查记录 |
+| --- | --- |
+| OpenAI | 核对 GPT-6.3 Astra 的五档推理强度和弃用公告。 [目录](https://developers.openai.com/api/docs/models) · [更新](https://developers.openai.com/api/docs/changelog) · [下线](https://developers.openai.com/api/docs/deprecations) · [推理](https://developers.openai.com/api/docs/guides/reasoning) |
+| Claude | 核对 5.6 系列、更新、弃用公告及 effort。 [目录](https://platform.claude.com/docs/en/models/overview) · [弃用](https://platform.claude.com/docs/en/about-claude/model-deprecations) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini | 核对 Helium 的推理选项及 Argon 迁移提示。 [目录](https://ai.google.dev/gemini-api/docs/models) · [更新](https://aistudio.google.com/docs/changelog) · [弃用](https://aistudio.google.com/docs/deprecations) · [思考](https://ai.google.dev/gemini-api/docs/thinking) |
+| DeepSeek | 核对模型目录及 1214 更新，继续使用 deepseek-flash。 [目录](https://api-docs.deepseek.com/api/list-models/) · [更新](https://api-docs.deepseek.com/updates/) · [思考](https://api-docs.deepseek.com/guides/thinking_mode/) |
+| 小米 MiMo | 核对 V2.6 和下线公告，旧中文 Chat 页面无正文，另查英文接口页。 [目录](https://mimo.mi.com/docs/zh-CN/quick-start/summary/model) · [更新](https://mimo.mi.com/docs/en-US/updates/model) · [下线](https://mimo.mi.com/docs/zh-CN/updates/deprecate) · [Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post) |
+| Kimi | 核对 K3.1 Pro 和推理强度，保留现有配置。 [目录及迁移](https://platform.kimi.com/docs/models) · [思考](https://platform.kimi.com/docs/guide/use-thinking-models) · [推理强度](https://platform.kimi.com/docs/guide/use-reasoning-effort) |
+| 智谱 | 核对 GLM-5.4 与思考参数，保留国内外平台区分。 [国内目录](https://docs.bigmodel.cn/cn/guide/models) · [国内思考](https://docs.bigmodel.cn/cn/guide/capabilities/thinking) · [国际目录](https://docs.z.ai/guides/llm/glm-5.3) |
+| 百炼 | 核对上架、下线和思考参数，保留平台专用 ID。 [目录](https://help.aliyun.com/zh/model-studio/models) · [上架](https://help.aliyun.com/zh/model-studio/newly-released-models) · [下线](https://help.aliyun.com/zh/model-studio/model-depreciation) · [思考](https://help.aliyun.com/zh/model-studio/deep-thinking/) |
+| 火山方舟 | 目录仅返回导航，依据上架公告复核 261214 两项及思考文档，未逐项确认全部存量 ID。 [目录](https://docs.volcengine.com/docs/ark/model-list?lang=zh) · [更新](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh) · [思考](https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh) |
+| 硅基流动 | 核对发布及下线记录和 Chat 字段。 [更新及下线](https://docs.siliconflow.cn/docs/release-notes/overview) · [Chat API](https://docs.siliconflow.cn/docs/api/chat-completions-post) |
+
 # 2026-12-26 · 1.8.19 正式版模型目录复核
 
 快捷列表保留已有配置和手动输入。账号权限、地域和计费以服务商为准。
