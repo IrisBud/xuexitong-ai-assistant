@@ -62,8 +62,12 @@
         for(const [value,label] of [['off','关闭'],['wifi','仅 WLAN'],['online','联网时（含无法识别 WLAN）']]){
             const option=document.createElement('option');option.value=value;option.textContent=label;auto.append(option);
         }
-        const preference=GM_getValue('xxt-update-auto-mode',GM_getValue('xxt-update-wifi',false)===true?'wifi':'off');
-        auto.value=['off','wifi','online'].includes(preference)?preference:'off';
+        const preference=()=>GM_getValue('xxt-update-auto-mode',GM_getValue('xxt-update-wifi',false)===true?'wifi':'off');
+        function syncPreference(){
+            const value=preference();
+            auto.value=['off','wifi','online'].includes(value)?value:'off';
+            networkNote.textContent=updateNetworkNote();
+        }
         autoLabel.append(document.createTextNode('自动检查更新（每 2 小时）'),auto);
         const networkNote=document.createElement('small'); networkNote.dataset.updateNetwork='true';
         const updateNetworkNote=()=>({
@@ -140,9 +144,10 @@
         },true);
         auto.onchange=()=>{GM_setValue('xxt-update-auto-mode',auto.value);networkNote.textContent=updateNetworkNote();if(auto.value!=='off')void checkUpdate();};
         buttons.append(check,install);content.append(autoLabel,networkNote,buttons,status,latest,notes,acknowledge,instructions);section.append(heading,content);
-        const refresh=()=>{showBanner();networkNote.textContent=updateNetworkNote();void checkUpdate();};
-        networkNote.textContent=updateNetworkNote();
-        const timer=setInterval(()=>{if(!section.isConnected){clearInterval(timer);window.removeEventListener('online',refresh);navigator.connection?.removeEventListener?.('change',refresh);return;}refresh();},60000);
+        const refresh=()=>{showBanner();syncPreference();void checkUpdate();};
+        syncPreference();
+        window.addEventListener('focus',syncPreference);
+        const timer=setInterval(()=>{if(!section.isConnected){clearInterval(timer);window.removeEventListener('focus',syncPreference);window.removeEventListener('online',refresh);navigator.connection?.removeEventListener?.('change',refresh);return;}refresh();},60000);
         window.addEventListener('online',refresh);navigator.connection?.addEventListener?.('change',refresh);queueMicrotask(()=>{if(section.isConnected)void checkUpdate();});
         return section;
     }

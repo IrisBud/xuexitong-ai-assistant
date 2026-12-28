@@ -132,6 +132,15 @@
         `;
         document.head.append(css);
     }
+    function quickUpdate(updates,reveal) {
+        const quick=document.createElement('button');quick.type='button';quick.className='xxt-quick-update';quick.dataset.quickUpdate='true';quick.setAttribute('aria-label','检查脚本更新');quick.title='检查脚本更新';quick.append(icon('update'));
+        const check=updates.querySelector('[data-update-check]'),output=updates.querySelector('[data-update-status]');
+        quick.onclick=()=>{reveal();updates.open=true;check.click();};
+        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
+        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
+        window.addEventListener('pagehide',event=>{if(!event.persisted)updateObserver.disconnect();});
+        return quick;
+    }
     function attach(panel, slots) {
         if(instances.has(panel)) return instances.get(panel);
         style(); panel.dataset.workspace='study';
@@ -202,12 +211,16 @@
         const previewObserver=new MutationObserver(records=>{for(const row of records)if(row.attributeName==='hidden'&&row.target.matches('[data-answer-preview]')&&!row.target.hidden)activate('records');});
         previewObserver.observe(panel,{subtree:true,attributes:true,attributeFilter:['hidden']});
         const modeObserver=new MutationObserver(()=>activate('study'));modeObserver.observe(panel,{attributes:true,attributeFilter:['data-study-mode']});
-        const quick=document.createElement('button');quick.type='button';quick.className='xxt-quick-update';quick.dataset.quickUpdate='true';quick.setAttribute('aria-label','检查脚本更新');quick.title='检查脚本更新';quick.append(icon('update'));panel.append(quick);
+        const quick=quickUpdate(slots.updates,()=>{
+            if(body.hidden){body.hidden=false;fold.textContent='−';fold.title='收起面板';syncFold();}
+            activate('more');
+            queueMicrotask(()=>slots.updates.scrollIntoView({block:'nearest',behavior:'instant'}));
+        });
+        panel.append(quick);
         const positionQuick=()=>panel.style.setProperty('--xxt-quick-header-top',Math.max(0,header.getBoundingClientRect().top-panel.getBoundingClientRect().top)+'px');
         const headerObserver=new ResizeObserver(positionQuick);headerObserver.observe(header);
         const updateBanner=shell.querySelector('[data-update-banner]');if(updateBanner)headerObserver.observe(updateBanner);
         positionQuick();
-        const check=slots.updates.querySelector('[data-update-check]'),output=slots.updates.querySelector('[data-update-status]');
         const fold=panel.querySelector('.xxt-fold'),originalFold=fold.onclick;
         const collapsedStatus=document.createElement('span');collapsedStatus.className='xxt-collapsed-status';collapsedStatus.dataset.collapsedStatus='true';collapsedStatus.setAttribute('role','status');
         const statusBadge=slots.statusCard?.querySelector('.xxt-status-badge'),apiWarning=slots.statusCard?.querySelector('[data-api-warning]');
@@ -222,14 +235,11 @@
         }
         const syncFold=()=>{panel.dataset.layoutCollapsed=String(body.hidden);fold.setAttribute('aria-expanded',String(!body.hidden));fold.setAttribute('aria-label',body.hidden?'展开面板':'收起面板');if(!body.hidden)queueMicrotask(constrain);};syncFold();
         fold.onclick=event=>{originalFold?.call(fold,event);syncFold();};
-        quick.onclick=()=>{if(body.hidden){body.hidden=false;fold.textContent='−';fold.title='收起面板';syncFold();}activate('more');slots.updates.open=true;check.click();slots.updates.scrollIntoView({block:'nearest',behavior:'instant'});};
-        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!slots.updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
-        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(slots.updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
         const media=matchMedia('(max-width:600px)'),orientation=()=>nav.setAttribute('aria-orientation',media.matches?'horizontal':'vertical');orientation();media.addEventListener('change',orientation);
         window.addEventListener('resize',constrain);window.addEventListener('resize',railFade);
         const api={activate,placeHub,placePreview,get active(){return active;}};instances.set(panel,api);
-        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();updateObserver.disconnect();headerObserver.disconnect();railObserver.disconnect();statusMirror.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);window.removeEventListener('resize',railFade);},{once:true});
+        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();headerObserver.disconnect();railObserver.disconnect();statusMirror.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);window.removeEventListener('resize',railFade);},{once:true});
         return api;
     }
-    globalThis.XxtPanelLayout={attach,placeHub(panel,host){const ui=instances.get(panel);if(ui)ui.placeHub(host);else (panel.querySelector('.xxt-body')||panel).append(host);},placePreview(panel,box){const ui=instances.get(panel);if(ui)ui.placePreview(box);else panel.querySelector('.xxt-status-card').after(box);},activate(panel,key){instances.get(panel)?.activate(key);}};
+    globalThis.XxtPanelLayout={attach,quickUpdate,placeHub(panel,host){const ui=instances.get(panel);if(ui)ui.placeHub(host);else (panel.querySelector('.xxt-body')||panel).append(host);},placePreview(panel,box){const ui=instances.get(panel);if(ui)ui.placePreview(box);else panel.querySelector('.xxt-status-card').after(box);},activate(panel,key){instances.get(panel)?.activate(key);}};
 })();

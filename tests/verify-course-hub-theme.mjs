@@ -7,7 +7,7 @@ import {chromium} from './browser-runtime.mjs';
 const root=resolve(import.meta.dirname,'..'),out=resolve(root,'output/playwright/course-hub-theme');
 await mkdir(out,{recursive:true});
 const bundle=await readFile(resolve(root,'dist/xuexitong-ai-assistant.user.js'),'utf8');
-const browser=await chromium.launch({headless:true}),checks=[],errors=[],external=[],pages=[];
+const browser=await chromium.launch({headless:true,fixtureUpdates:true}),checks=[],errors=[],external=[],pages=[];
 const values={'xxt-ai-enabled':false,'xxt-quiet-enabled':false,'xxt-ui-preference':'ridge'};
 const titles=['Photoshop图像处理','计算机辅助设计Sketch Up','临床技能学-学银在线','传感器技术','机械制图（2026年秋）','人力资源管理','国际商法（英文）International Business Law','VeryLongUnbrokenCourseName'.repeat(6)];
 let writes=0,requests=0;
@@ -54,6 +54,15 @@ try{
   await main.goto('https://mooc2-ans.chaoxing.com/mycourse/studentstudy?courseId=1&clazzid=c1&cpi=p1');await main.addScriptTag({content:bundle});
   const personal=await ctx.newPage();observe(personal);
   await personal.goto('https://i.chaoxing.com/base');await personal.addScriptTag({content:bundle});
+  await personal.evaluate(()=>{
+    window.__checks=[];
+    const other=GM_xmlhttpRequest;
+    window.GM_xmlhttpRequest=req=>{
+      if(req.method!=='GET'||!req.anonymous||!req.url.includes('/dist/release.json?check='))return other(req);
+      __checks.push(req.url);
+      setTimeout(()=>req.onload({status:200,responseText:JSON.stringify(XxtRelease),finalUrl:req.url}),80);
+    };
+  });
   const frame=personal.frames().find(f=>f.url().includes('/visit/interaction'));assert(frame);await frame.addScriptTag({content:bundle});
   await personal.waitForFunction(()=>document.querySelectorAll('[data-hub-courses] input').length===8);
   assert.equal(await personal.locator('#xxt-course-hub[data-xxt-codex-panel]').count(),0);
@@ -68,6 +77,20 @@ try{
   await personal.evaluate(()=>window.__courseInputs=[...document.querySelectorAll('[data-hub-courses] input')]);
   checks.push({label:'checkbox-order-focus-and-start-state'});
 
+  const quick=personal.getByRole('button',{name:'检查脚本更新',exact:true});
+  async function testUpdate(skin){
+    const before=await personal.evaluate(()=>__checks.length);
+    await personal.getByRole('button',{name:'收起',exact:true}).click();
+    await quick.click();
+    await personal.waitForFunction(()=>document.querySelector('[data-update-status]').textContent.includes('当前已是最新版本'));
+    assert.equal(await personal.evaluate(()=>__checks.length),before+1);
+    assert.equal(await personal.locator('[role=tab][aria-selected=true]').innerText(),'设置');
+    assert(await personal.locator('[data-update-auto]').isVisible());
+    await bounds(personal,skin+'-updates');
+    await personal.locator('#xxt-course-hub').screenshot({path:resolve(out,skin+'-updates.png')});
+    await personal.getByRole('tab',{name:'选课',exact:true}).click();
+    assert.deepEqual(await selectionState(personal),selection);
+  }
   await main.locator('[data-workspace-tab=more]').click();
   for(const skin of ['ridge','tide','nailoong','naiwa','rainbow','default']){
     await main.bringToFront();
@@ -81,6 +104,7 @@ try{
     await personal.setViewportSize({width:1280,height:900});await shot(personal,skin+'-desktop');
     await personal.locator('#xxt-course-hub').screenshot({path:resolve(out,skin+'-panel.png')});
     if(skin==='ridge'||skin==='tide'){await personal.setViewportSize({width:390,height:844});await shot(personal,skin+'-390');}
+    await testUpdate(skin);
     const mainPalette=await main.locator('[data-xxt-codex-panel]').evaluate(n=>['--ink','--accent','--scene'].map(k=>getComputedStyle(n).getPropertyValue(k)));
     const hubPalette=await personal.locator('#xxt-course-hub').evaluate(n=>['--ink','--accent','--scene'].map(k=>getComputedStyle(n).getPropertyValue(k)));
     assert.deepEqual(hubPalette,mainPalette);
@@ -96,6 +120,7 @@ try{
     await personal.waitForFunction(id=>document.querySelector('#xxt-course-hub').dataset.skin==='ai-'+id,id);
     assert.deepEqual(await selectionState(personal),selection);
     for(const width of [1280,390]){await personal.setViewportSize({width,height:900});await bounds(personal,'ai-'+id+'-'+width);}
+    await testUpdate('ai-'+id);
     if(['deepseek','openai','claude'].includes(id)){await personal.setViewportSize({width:1280,height:900});await shot(personal,'ai-'+id+'-desktop');await personal.locator('#xxt-course-hub').screenshot({path:resolve(out,'ai-'+id+'-panel.png')});}
   }
   await personal.setViewportSize({width:390,height:844});
@@ -103,6 +128,15 @@ try{
   assert(await personal.getByRole('button',{name:'继续队列',exact:true}).isDisabled());await shot(personal,'queue-empty-390');
   await personal.getByRole('tab',{name:'队列',exact:true}).press('ArrowRight');
   assert.equal(await personal.locator('[role=tab][aria-selected=true]').innerText(),'设置');
+  await personal.locator('[data-update-auto]').selectOption('wifi');
+  await main.waitForFunction(()=>__gm['xxt-update-auto-mode']==='wifi');
+  await main.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  assert.equal(await main.locator('[data-update-auto]').inputValue(),'wifi');
+  await main.evaluate(()=>GM_setValue('xxt-update-auto-mode','off'));
+  await personal.waitForFunction(()=>__gm['xxt-update-auto-mode']==='off');
+  await personal.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  assert.equal(await personal.locator('[data-update-auto]').inputValue(),'off');
+  checks.push({label:'update-preference-both-directions'});
   await personal.getByLabel('隐藏平台 AI 助教',{exact:true}).check();
   assert.equal(await personal.evaluate(()=>__gm['xxt-hub-hide-ai']),true);await shot(personal,'settings-390');
   await main.evaluate(()=>{GM_setValue('xxt-ui-preference','tide');document.dispatchEvent(new Event('xxt-profiles-changed'));});

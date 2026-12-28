@@ -40,6 +40,15 @@
     #xxt-course-hub .xxt-head strong{font-size:15px;line-height:1.5;letter-spacing:0}
     #xxt-course-hub .xxt-brand{width:34px;height:34px;border-radius:12px}
     #xxt-course-hub .xxt-brand svg{width:20px;height:20px}
+    #xxt-course-hub .xxt-quick-update{position:relative;flex:0 0 34px;width:34px;height:34px;min-height:34px;display:grid;place-items:center;padding:6px;margin:0;border-radius:12px;box-shadow:none}
+    #xxt-course-hub .xxt-quick-update svg{width:19px;height:19px}
+    #xxt-course-hub .xxt-quick-update[data-state=available]::after{content:'';position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+    #xxt-course-hub .xxt-quick-update[data-state=checking] svg{animation:xxt-hub-check 1s linear infinite}
+    @keyframes xxt-hub-check{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#xxt-course-hub .xxt-quick-update[data-state=checking] svg{animation:none}}
+    #xxt-course-hub .xxt-hub-pane>[data-xxt-updates]{padding:0 0 10px;margin:0 0 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    #xxt-course-hub [data-xxt-updates] summary{cursor:pointer;font-weight:600}
+    #xxt-course-hub [data-xxt-updates] select{width:100%;min-width:0}
     #xxt-course-hub .xxt-hub-fold{flex-shrink:0;padding:6px 10px;min-height:34px;margin:0;box-shadow:none}
     #xxt-course-hub .xxt-scene-art{inset:64px 0 0;opacity:.75}
     #xxt-course-hub .xxt-scene-art img{width:100%;height:100%;object-fit:cover;object-position:center;opacity:.8}
@@ -206,7 +215,7 @@
         const heading=el('header',undefined,shell);heading.className='xxt-head';
         const brand=el('div',undefined,heading);brand.className='xxt-brand';brand.setAttribute('aria-hidden','true');brand.append(hubIcon('M5 5h14v4H5zM5 12h14M5 17h9M5 21h9'));
         const name=el('div',undefined,heading);el('strong','学习助手 · 课程队列',name);
-        const toggle=button('收起',heading,()=>{body.hidden=!body.hidden;toggle.textContent=body.hidden?'展开':'收起';toggle.setAttribute('aria-expanded',String(!body.hidden));host.dataset.hubCollapsed=String(body.hidden);});
+        const toggle=el('button','收起',heading);toggle.type='button';toggle.onclick=()=>{body.hidden=!body.hidden;toggle.textContent=body.hidden?'展开':'收起';toggle.setAttribute('aria-expanded',String(!body.hidden));host.dataset.hubCollapsed=String(body.hidden);};
         toggle.className='xxt-hub-fold';toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-controls','xxt-hub-body');
         body=el('div',undefined,shell);body.id='xxt-hub-body';body.className='xxt-body';
         const controls=el('div',undefined,body);controls.className='xxt-hub-controls';
@@ -230,6 +239,16 @@
         const list=el('ol',undefined,panes[0]);list.dataset.hubCourses='true';list.setAttribute('aria-label','可选课程');
         addQueue(panes[1]);const queueDetails=panes[1].querySelector('details');queueDetails.open=true;queueDetails.querySelector('summary').hidden=true;
         const queueActions=queueDetails.querySelector('div');queueActions.className='xxt-hub-queue-actions';queueDetails.append(queueActions);
+        if(globalThis.XxtUpdates && globalThis.XxtPanelLayout?.quickUpdate){
+            const updates=XxtUpdates.create({bannerHost:shell,startHost:host});
+            panes[2].append(updates);
+            const quick=XxtPanelLayout.quickUpdate(updates,()=>{
+                if(body.hidden)toggle.click();
+                activate(2);
+                panes[2].scrollTop=0;
+            });
+            heading.insertBefore(quick,toggle);
+        }
         options(panes[2]);optionsRoot.open=true;optionsRoot.querySelector('summary').hidden=true;
         document.body.append(host);activate(0);syncPersonalTheme();renderSelection();renderQueue();
     }

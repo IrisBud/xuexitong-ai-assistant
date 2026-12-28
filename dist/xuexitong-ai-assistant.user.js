@@ -7140,8 +7140,12 @@ return {Typr,md5:this.md5};
         for(const [value,label] of [['off','关闭'],['wifi','仅 WLAN'],['online','联网时（含无法识别 WLAN）']]){
             const option=document.createElement('option');option.value=value;option.textContent=label;auto.append(option);
         }
-        const preference=GM_getValue('xxt-update-auto-mode',GM_getValue('xxt-update-wifi',false)===true?'wifi':'off');
-        auto.value=['off','wifi','online'].includes(preference)?preference:'off';
+        const preference=()=>GM_getValue('xxt-update-auto-mode',GM_getValue('xxt-update-wifi',false)===true?'wifi':'off');
+        function syncPreference(){
+            const value=preference();
+            auto.value=['off','wifi','online'].includes(value)?value:'off';
+            networkNote.textContent=updateNetworkNote();
+        }
         autoLabel.append(document.createTextNode('自动检查更新（每 2 小时）'),auto);
         const networkNote=document.createElement('small'); networkNote.dataset.updateNetwork='true';
         const updateNetworkNote=()=>({
@@ -7218,9 +7222,10 @@ return {Typr,md5:this.md5};
         },true);
         auto.onchange=()=>{GM_setValue('xxt-update-auto-mode',auto.value);networkNote.textContent=updateNetworkNote();if(auto.value!=='off')void checkUpdate();};
         buttons.append(check,install);content.append(autoLabel,networkNote,buttons,status,latest,notes,acknowledge,instructions);section.append(heading,content);
-        const refresh=()=>{showBanner();networkNote.textContent=updateNetworkNote();void checkUpdate();};
-        networkNote.textContent=updateNetworkNote();
-        const timer=setInterval(()=>{if(!section.isConnected){clearInterval(timer);window.removeEventListener('online',refresh);navigator.connection?.removeEventListener?.('change',refresh);return;}refresh();},60000);
+        const refresh=()=>{showBanner();syncPreference();void checkUpdate();};
+        syncPreference();
+        window.addEventListener('focus',syncPreference);
+        const timer=setInterval(()=>{if(!section.isConnected){clearInterval(timer);window.removeEventListener('focus',syncPreference);window.removeEventListener('online',refresh);navigator.connection?.removeEventListener?.('change',refresh);return;}refresh();},60000);
         window.addEventListener('online',refresh);navigator.connection?.addEventListener?.('change',refresh);queueMicrotask(()=>{if(section.isConnected)void checkUpdate();});
         return section;
     }
@@ -8015,6 +8020,15 @@ return {Typr,md5:this.md5};
         `;
         document.head.append(css);
     }
+    function quickUpdate(updates,reveal) {
+        const quick=document.createElement('button');quick.type='button';quick.className='xxt-quick-update';quick.dataset.quickUpdate='true';quick.setAttribute('aria-label','检查脚本更新');quick.title='检查脚本更新';quick.append(icon('update'));
+        const check=updates.querySelector('[data-update-check]'),output=updates.querySelector('[data-update-status]');
+        quick.onclick=()=>{reveal();updates.open=true;check.click();};
+        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
+        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
+        window.addEventListener('pagehide',event=>{if(!event.persisted)updateObserver.disconnect();});
+        return quick;
+    }
     function attach(panel, slots) {
         if(instances.has(panel)) return instances.get(panel);
         style(); panel.dataset.workspace='study';
@@ -8085,12 +8099,16 @@ return {Typr,md5:this.md5};
         const previewObserver=new MutationObserver(records=>{for(const row of records)if(row.attributeName==='hidden'&&row.target.matches('[data-answer-preview]')&&!row.target.hidden)activate('records');});
         previewObserver.observe(panel,{subtree:true,attributes:true,attributeFilter:['hidden']});
         const modeObserver=new MutationObserver(()=>activate('study'));modeObserver.observe(panel,{attributes:true,attributeFilter:['data-study-mode']});
-        const quick=document.createElement('button');quick.type='button';quick.className='xxt-quick-update';quick.dataset.quickUpdate='true';quick.setAttribute('aria-label','检查脚本更新');quick.title='检查脚本更新';quick.append(icon('update'));panel.append(quick);
+        const quick=quickUpdate(slots.updates,()=>{
+            if(body.hidden){body.hidden=false;fold.textContent='−';fold.title='收起面板';syncFold();}
+            activate('more');
+            queueMicrotask(()=>slots.updates.scrollIntoView({block:'nearest',behavior:'instant'}));
+        });
+        panel.append(quick);
         const positionQuick=()=>panel.style.setProperty('--xxt-quick-header-top',Math.max(0,header.getBoundingClientRect().top-panel.getBoundingClientRect().top)+'px');
         const headerObserver=new ResizeObserver(positionQuick);headerObserver.observe(header);
         const updateBanner=shell.querySelector('[data-update-banner]');if(updateBanner)headerObserver.observe(updateBanner);
         positionQuick();
-        const check=slots.updates.querySelector('[data-update-check]'),output=slots.updates.querySelector('[data-update-status]');
         const fold=panel.querySelector('.xxt-fold'),originalFold=fold.onclick;
         const collapsedStatus=document.createElement('span');collapsedStatus.className='xxt-collapsed-status';collapsedStatus.dataset.collapsedStatus='true';collapsedStatus.setAttribute('role','status');
         const statusBadge=slots.statusCard?.querySelector('.xxt-status-badge'),apiWarning=slots.statusCard?.querySelector('[data-api-warning]');
@@ -8105,16 +8123,13 @@ return {Typr,md5:this.md5};
         }
         const syncFold=()=>{panel.dataset.layoutCollapsed=String(body.hidden);fold.setAttribute('aria-expanded',String(!body.hidden));fold.setAttribute('aria-label',body.hidden?'展开面板':'收起面板');if(!body.hidden)queueMicrotask(constrain);};syncFold();
         fold.onclick=event=>{originalFold?.call(fold,event);syncFold();};
-        quick.onclick=()=>{if(body.hidden){body.hidden=false;fold.textContent='−';fold.title='收起面板';syncFold();}activate('more');slots.updates.open=true;check.click();slots.updates.scrollIntoView({block:'nearest',behavior:'instant'});};
-        const refreshQuick=()=>{quick.disabled=check.disabled;quick.dataset.state=check.disabled?'checking':output.dataset.state==='error'?'error':!slots.updates.querySelector('[data-update-install]').hidden?'available':'idle';quick.title=check.disabled?'正在检查脚本更新…':output.textContent||'检查脚本更新';quick.setAttribute('aria-busy',String(check.disabled));};
-        const updateObserver=new MutationObserver(refreshQuick);updateObserver.observe(slots.updates,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','data-state']});refreshQuick();
         const media=matchMedia('(max-width:600px)'),orientation=()=>nav.setAttribute('aria-orientation',media.matches?'horizontal':'vertical');orientation();media.addEventListener('change',orientation);
         window.addEventListener('resize',constrain);window.addEventListener('resize',railFade);
         const api={activate,placeHub,placePreview,get active(){return active;}};instances.set(panel,api);
-        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();updateObserver.disconnect();headerObserver.disconnect();railObserver.disconnect();statusMirror.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);window.removeEventListener('resize',railFade);},{once:true});
+        window.addEventListener('pagehide',()=>{if(closed)return;closed=true;lateObserver.disconnect();previewObserver.disconnect();modeObserver.disconnect();headerObserver.disconnect();railObserver.disconnect();statusMirror.disconnect();media.removeEventListener('change',orientation);window.removeEventListener('resize',constrain);window.removeEventListener('resize',railFade);},{once:true});
         return api;
     }
-    globalThis.XxtPanelLayout={attach,placeHub(panel,host){const ui=instances.get(panel);if(ui)ui.placeHub(host);else (panel.querySelector('.xxt-body')||panel).append(host);},placePreview(panel,box){const ui=instances.get(panel);if(ui)ui.placePreview(box);else panel.querySelector('.xxt-status-card').after(box);},activate(panel,key){instances.get(panel)?.activate(key);}};
+    globalThis.XxtPanelLayout={attach,quickUpdate,placeHub(panel,host){const ui=instances.get(panel);if(ui)ui.placeHub(host);else (panel.querySelector('.xxt-body')||panel).append(host);},placePreview(panel,box){const ui=instances.get(panel);if(ui)ui.placePreview(box);else panel.querySelector('.xxt-status-card').after(box);},activate(panel,key){instances.get(panel)?.activate(key);}};
 })();
 
 /* Presentation only: motion never owns learning, storage of answers, or navigation. */
@@ -9775,6 +9790,15 @@ startxref
     #xxt-course-hub .xxt-head strong{font-size:15px;line-height:1.5;letter-spacing:0}
     #xxt-course-hub .xxt-brand{width:34px;height:34px;border-radius:12px}
     #xxt-course-hub .xxt-brand svg{width:20px;height:20px}
+    #xxt-course-hub .xxt-quick-update{position:relative;flex:0 0 34px;width:34px;height:34px;min-height:34px;display:grid;place-items:center;padding:6px;margin:0;border-radius:12px;box-shadow:none}
+    #xxt-course-hub .xxt-quick-update svg{width:19px;height:19px}
+    #xxt-course-hub .xxt-quick-update[data-state=available]::after{content:'';position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+    #xxt-course-hub .xxt-quick-update[data-state=checking] svg{animation:xxt-hub-check 1s linear infinite}
+    @keyframes xxt-hub-check{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#xxt-course-hub .xxt-quick-update[data-state=checking] svg{animation:none}}
+    #xxt-course-hub .xxt-hub-pane>[data-xxt-updates]{padding:0 0 10px;margin:0 0 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    #xxt-course-hub [data-xxt-updates] summary{cursor:pointer;font-weight:600}
+    #xxt-course-hub [data-xxt-updates] select{width:100%;min-width:0}
     #xxt-course-hub .xxt-hub-fold{flex-shrink:0;padding:6px 10px;min-height:34px;margin:0;box-shadow:none}
     #xxt-course-hub .xxt-scene-art{inset:64px 0 0;opacity:.75}
     #xxt-course-hub .xxt-scene-art img{width:100%;height:100%;object-fit:cover;object-position:center;opacity:.8}
@@ -9941,7 +9965,7 @@ startxref
         const heading=el('header',undefined,shell);heading.className='xxt-head';
         const brand=el('div',undefined,heading);brand.className='xxt-brand';brand.setAttribute('aria-hidden','true');brand.append(hubIcon('M5 5h14v4H5zM5 12h14M5 17h9M5 21h9'));
         const name=el('div',undefined,heading);el('strong','学习助手 · 课程队列',name);
-        const toggle=button('收起',heading,()=>{body.hidden=!body.hidden;toggle.textContent=body.hidden?'展开':'收起';toggle.setAttribute('aria-expanded',String(!body.hidden));host.dataset.hubCollapsed=String(body.hidden);});
+        const toggle=el('button','收起',heading);toggle.type='button';toggle.onclick=()=>{body.hidden=!body.hidden;toggle.textContent=body.hidden?'展开':'收起';toggle.setAttribute('aria-expanded',String(!body.hidden));host.dataset.hubCollapsed=String(body.hidden);};
         toggle.className='xxt-hub-fold';toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-controls','xxt-hub-body');
         body=el('div',undefined,shell);body.id='xxt-hub-body';body.className='xxt-body';
         const controls=el('div',undefined,body);controls.className='xxt-hub-controls';
@@ -9965,6 +9989,16 @@ startxref
         const list=el('ol',undefined,panes[0]);list.dataset.hubCourses='true';list.setAttribute('aria-label','可选课程');
         addQueue(panes[1]);const queueDetails=panes[1].querySelector('details');queueDetails.open=true;queueDetails.querySelector('summary').hidden=true;
         const queueActions=queueDetails.querySelector('div');queueActions.className='xxt-hub-queue-actions';queueDetails.append(queueActions);
+        if(globalThis.XxtUpdates && globalThis.XxtPanelLayout?.quickUpdate){
+            const updates=XxtUpdates.create({bannerHost:shell,startHost:host});
+            panes[2].append(updates);
+            const quick=XxtPanelLayout.quickUpdate(updates,()=>{
+                if(body.hidden)toggle.click();
+                activate(2);
+                panes[2].scrollTop=0;
+            });
+            heading.insertBefore(quick,toggle);
+        }
         options(panes[2]);optionsRoot.open=true;optionsRoot.querySelector('summary').hidden=true;
         document.body.append(host);activate(0);syncPersonalTheme();renderSelection();renderQueue();
     }
