@@ -4,7 +4,8 @@
     const core = typeof module === 'object' && module.exports ? require('./core.cjs') : root.XxtCodexCore;
     function batches(payload, { routing = true, size, limit = 12000 } = {}) {
         const groups = new Map(), questions = payload.questions || [];
-        if (questions.length > core.pageQuestionLimit) throw new Error(`单页最多处理${core.pageQuestionLimit}题，请缩小范围`);
+        const maximum = payload.homework === true ? core.homeworkQuestionLimit : core.pageQuestionLimit;
+        if (questions.length > maximum) throw new Error(`单页最多处理${maximum}题，请缩小范围`);
         if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 20)) throw new Error('每批题数必须为1–20');
         for (let i = 0; i < questions.length; i++) {
             const q = questions[i], vision = !routing || needsVision(q), key = !routing ? 'legacy' : vision ? 'vision' : 'text';

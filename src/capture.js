@@ -42,6 +42,9 @@
         const source = D.imageSource(image);
         if (!source) throw new Error('题目图片没有可用地址');
         const url = new URL(source, doc.baseURI);
+        // Upgrade the original resource, never substitute a lazy-load placeholder.
+        if (url.protocol === 'http:' && !url.port && !url.username && !url.password &&
+            /(^|\.)chaoxing\.com$/i.test(url.hostname)) url.protocol = 'https:';
         if (url.href === (image.currentSrc || image.src)) { try { return raster(image, doc); } catch {} }
         if (/^data:image\//i.test(source)) return decode(source, doc);
         if (!['https:', 'blob:'].includes(url.protocol) && !(url.protocol === 'http:' && XxtPlatform.isTrustedUrl(url.href))) throw new Error('题目图片地址无法读取');

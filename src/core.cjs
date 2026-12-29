@@ -1,7 +1,7 @@
 /* Shared validation for the browser assistant and the local Codex bridge. */
 (function (root) {
     const supported = new Set(['single', 'multiple', 'boolean','blank','essay']);
-    const pageQuestionLimit = 256;
+    const pageQuestionLimit = 256, homeworkQuestionLimit = 512;
     const questionTextLimit = 64000;
     const textQuestion = q => ['blank','essay'].includes(q.type);
     const playbackRates = [1, 1.1, 1.2, 1.25, 1.5, 1.75, 2, 4, 8, 16];
@@ -173,7 +173,7 @@
             return han>=6&&han>latin*.08;
         }).map(q=>q.id);
     }
-    const api = { pageQuestionLimit, questionTextLimit, validateContext, examReferencePrompt, examReviewPrompt, codeAnswerPrompt, answerLanguage, answerLanguageMismatches, validateQuestions, validateAnswers, resolveAnswers, recallAnswers, normalizeQuestionText, validateHistory, nextAction, quietHoursAt, playbackRates, normalizePlaybackRate, normalizeVideoAdvance, videoAdvanceReached };
+    const api = { pageQuestionLimit, homeworkQuestionLimit, questionTextLimit, validateContext, examReferencePrompt, examReviewPrompt, codeAnswerPrompt, answerLanguage, answerLanguageMismatches, validateQuestions, validateAnswers, resolveAnswers, recallAnswers, normalizeQuestionText, validateHistory, nextAction, quietHoursAt, playbackRates, normalizePlaybackRate, normalizeVideoAdvance, videoAdvanceReached };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.XxtCodexCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

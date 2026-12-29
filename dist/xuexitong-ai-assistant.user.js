@@ -4109,7 +4109,7 @@ return {Typr,md5:this.md5};
 /* Shared validation for the browser assistant and the local Codex bridge. */
 (function (root) {
     const supported = new Set(['single', 'multiple', 'boolean','blank','essay']);
-    const pageQuestionLimit = 256;
+    const pageQuestionLimit = 256, homeworkQuestionLimit = 512;
     const questionTextLimit = 64000;
     const textQuestion = q => ['blank','essay'].includes(q.type);
     const playbackRates = [1, 1.1, 1.2, 1.25, 1.5, 1.75, 2, 4, 8, 16];
@@ -4281,7 +4281,7 @@ return {Typr,md5:this.md5};
             return han>=6&&han>latin*.08;
         }).map(q=>q.id);
     }
-    const api = { pageQuestionLimit, questionTextLimit, validateContext, examReferencePrompt, examReviewPrompt, codeAnswerPrompt, answerLanguage, answerLanguageMismatches, validateQuestions, validateAnswers, resolveAnswers, recallAnswers, normalizeQuestionText, validateHistory, nextAction, quietHoursAt, playbackRates, normalizePlaybackRate, normalizeVideoAdvance, videoAdvanceReached };
+    const api = { pageQuestionLimit, homeworkQuestionLimit, questionTextLimit, validateContext, examReferencePrompt, examReviewPrompt, codeAnswerPrompt, answerLanguage, answerLanguageMismatches, validateQuestions, validateAnswers, resolveAnswers, recallAnswers, normalizeQuestionText, validateHistory, nextAction, quietHoursAt, playbackRates, normalizePlaybackRate, normalizeVideoAdvance, videoAdvanceReached };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.XxtCodexCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -4484,7 +4484,14 @@ return {Typr,md5:this.md5};
         guard();protectField(field);return e;
     }
     const imageSource = img => img.getAttribute('data-original') || img.getAttribute('data-src') || img.currentSrc || img.getAttribute('src') || '';
-    const contentVisuals = (el,selector) => [...(el?.querySelectorAll(selector)||[])].filter(node=>!node.closest('button,[role="button"],[aria-hidden="true"],script,style,.cx-ai-ignore'));
+    const contentVisuals = (el,selector) => [...(el?.querySelectorAll(selector)||[])].filter(node=>{
+        if (node.closest('button,[role="button"],script,style,.cx-ai-ignore,[hidden]')) return false;
+        const hidden = node.closest('[aria-hidden="true"]');
+        if (!hidden) return true;
+        // Some rendered chapter choices have an accessibility-only list flag.
+        return hidden.matches('ul.Zy_ulTop') && node.closest('.Zy_ulTop > li')?.parentElement === hidden &&
+            !hidden.parentElement?.closest('[aria-hidden="true"]') && visible(node);
+    });
     const hasRenderedVisual = el => contentVisuals(el,'canvas,svg,math,iframe,.MathJax,.katex').length>0;
     function imageKey(el) {
         const sources = contentVisuals(el,'img').map(img => [imageSource(img), img.getAttribute('src'), img.getAttribute('srcset')]);
@@ -4807,6 +4814,9 @@ return {Typr,md5:this.md5};
         const source = D.imageSource(image);
         if (!source) throw new Error('题目图片没有可用地址');
         const url = new URL(source, doc.baseURI);
+        // Upgrade the original resource, never substitute a lazy-load placeholder.
+        if (url.protocol === 'http:' && !url.port && !url.username && !url.password &&
+            /(^|\.)chaoxing\.com$/i.test(url.hostname)) url.protocol = 'https:';
         if (url.href === (image.currentSrc || image.src)) { try { return raster(image, doc); } catch {} }
         if (/^data:image\//i.test(source)) return decode(source, doc);
         if (!['https:', 'blob:'].includes(url.protocol) && !(url.protocol === 'http:' && XxtPlatform.isTrustedUrl(url.href))) throw new Error('题目图片地址无法读取');
@@ -5986,7 +5996,8 @@ return {Typr,md5:this.md5};
     const core = typeof module === 'object' && module.exports ? require('./core.cjs') : root.XxtCodexCore;
     function batches(payload, { routing = true, size, limit = 12000 } = {}) {
         const groups = new Map(), questions = payload.questions || [];
-        if (questions.length > core.pageQuestionLimit) throw new Error(`单页最多处理${core.pageQuestionLimit}题，请缩小范围`);
+        const maximum = payload.homework === true ? core.homeworkQuestionLimit : core.pageQuestionLimit;
+        if (questions.length > maximum) throw new Error(`单页最多处理${maximum}题，请缩小范围`);
         if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 20)) throw new Error('每批题数必须为1–20');
         for (let i = 0; i < questions.length; i++) {
             const q = questions[i], vision = !routing || needsVision(q), key = !routing ? 'legacy' : vision ? 'vision' : 'text';
@@ -9370,6 +9381,14 @@ startxref
    if(/填空题/.test(kind)&&!rows.length&&(richSlots||!richLayout&&fields.length>=1&&fields.length<=20&&!frames.length))type='blank';
    const images=[...(title?.querySelectorAll('img')||[])];
    const visualSources=images.map(img=>img.getAttribute('src')||img.getAttribute('data-original')||img.getAttribute('data-collector-image')||'image');
+   // Image-only homework can expose the type only in typename. Require a
+   // single answer editor and its exact field. editorFor verifies UE before writes.
+   if(type==='unsupported' && images.length && editor && !rows.length && !richLayout &&
+      !/单选|多选|判断|填空|阅读理解|编程|匹配|连线|排序|完形|组合|选择/.test(kind+' '+node.getAttribute('typename')) &&
+      /^question\d+$/.test(id) && fields.length===1 && frames.length===1 &&
+      editor.querySelectorAll('iframe,textarea').length===2 && fields[0].name===fields[0].id &&
+      node.querySelectorAll('.stem_answer iframe,.stem_answer textarea,.stem_answer input:not([type=hidden]),.answerBg').length===2)
+    type='essay';
    const code=programming&&type==='essay', text=code?title.innerText.trim():plain(title);
    const requiresVision=images.length>0||options.some(option=>option.imageKey);
    return{element:node,title,rows,fields,frames,richSlots,question:{id,number,type,text,options,
@@ -9611,12 +9630,12 @@ startxref
  const readSubmission=id=>(GM_getValue(submissionsKey,[])||[]).find(x=>x.id===id)?.state;
  const writeSubmission=(id,state)=>{const list=(GM_getValue(submissionsKey,[])||[]).filter(x=>x.id!==id);list.push({id,state,at:Date.now()});GM_setValue(submissionsKey,list.slice(-100));};
  async function ask({questions,signal}){
-  guard();await globalThis.XxtFonts?.prepare(document,guard);XxtCodexCore.validateQuestions(questions,XxtCodexCore.pageQuestionLimit);
+  guard();await globalThis.XxtFonts?.prepare(document,guard);XxtCodexCore.validateQuestions(questions,XxtCodexCore.homeworkQuestionLimit);
   const entries=A.scan(document),visual=entries.filter(e=>questions.some(q=>q.id===e.question.id)&&XxtDispatch.needsVision(e.question));
   if(visual.length&&!XxtAi.imageConfig())throw Error(`当前有${visual.length}道图片题，请先配置并测试图片接口；本轮未填写或提交。`);
   const images=[],imageQuestionIds=[];
   for(const e of visual){guard();if(signal.aborted)throw Error('已停止。');notify(`正在准备第${e.question.number}题图片（${images.length+1}/${visual.length}）…`);const target=e.question.type==='essay'?e.title:e.element;images.push(await XxtQuestionCapture.capture(target,{guard:()=>{if(signal.aborted)throw Error('已停止。');guard();}}));imageQuestionIds.push(e.question.id);}
-  guard();notify('题目已准备，正在等待AI作答…');const job=XxtAi.request('/solve',{questions,images,imageQuestionIds});
+  guard();notify('题目已准备，正在等待AI作答…');const job=XxtAi.request('/solve',{questions,images,imageQuestionIds,homework:true});
   const abort=()=>job.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)job.abort();
   try{const response=await job.promise;guard();if(signal.aborted)throw Error('已停止。');return response;}finally{signal.removeEventListener('abort',abort);}
  }

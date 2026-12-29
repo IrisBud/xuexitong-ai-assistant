@@ -142,6 +142,14 @@
    if(/填空题/.test(kind)&&!rows.length&&(richSlots||!richLayout&&fields.length>=1&&fields.length<=20&&!frames.length))type='blank';
    const images=[...(title?.querySelectorAll('img')||[])];
    const visualSources=images.map(img=>img.getAttribute('src')||img.getAttribute('data-original')||img.getAttribute('data-collector-image')||'image');
+   // Image-only homework can expose the type only in typename. Require a
+   // single answer editor and its exact field. editorFor verifies UE before writes.
+   if(type==='unsupported' && images.length && editor && !rows.length && !richLayout &&
+      !/单选|多选|判断|填空|阅读理解|编程|匹配|连线|排序|完形|组合|选择/.test(kind+' '+node.getAttribute('typename')) &&
+      /^question\d+$/.test(id) && fields.length===1 && frames.length===1 &&
+      editor.querySelectorAll('iframe,textarea').length===2 && fields[0].name===fields[0].id &&
+      node.querySelectorAll('.stem_answer iframe,.stem_answer textarea,.stem_answer input:not([type=hidden]),.answerBg').length===2)
+    type='essay';
    const code=programming&&type==='essay', text=code?title.innerText.trim():plain(title);
    const requiresVision=images.length>0||options.some(option=>option.imageKey);
    return{element:node,title,rows,fields,frames,richSlots,question:{id,number,type,text,options,
