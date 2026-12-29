@@ -57,6 +57,7 @@
 [data-xxt-codex-panel] .xxt-api-warning{border:1px solid #f3dca870;border-radius:12px;padding:10px;margin-top:10px;background:#ffffff0a;color:#ffe2aa;overflow-wrap:anywhere}
 [data-xxt-codex-panel] .xxt-api-warning strong{font-size:12px}[data-xxt-codex-panel] .xxt-api-warning p{font-size:11px;margin:5px 0}[data-xxt-codex-panel] .xxt-api-warning time{font-size:10px;font-variant-numeric:tabular-nums}
 [data-xxt-codex-panel] .xxt-foreground-note{font-size:11px;line-height:1.8;color:var(--muted);padding:10px 12px;background:#ffffff08;border:1px solid var(--line);border-radius:14px;margin:9px 0}
+[data-xxt-codex-panel] a.xxt-error-guide{display:block;width:fit-content;margin-top:4px;color:inherit;font-size:13px;font-weight:600;line-height:24px;text-decoration:underline;text-underline-offset:3px}
 [data-xxt-codex-panel] .xxt-route-note{font-size:11px;color:var(--muted);line-height:1.8;margin:8px 0 14px}
 [data-xxt-codex-panel] .xxt-selected-summary{font-size:11px;color:#e4eafa;overflow-wrap:anywhere;margin-top:12px}[data-xxt-codex-panel] .xxt-selected-summary p{margin:3px 0}
 [data-xxt-codex-panel] input:not([type=checkbox]),[data-xxt-codex-panel] select{width:100%;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:#ffffff0d;padding:9px 10px;box-shadow:inset 0 1px 0 #ffffff22,inset 0 -1px 0 #02061044}

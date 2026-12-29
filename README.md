@@ -2,18 +2,15 @@
 
 一款适用于超星学习通的免费开源浏览器脚本，支持自动播放课程、阅读资料、章节测验、作业辅助、课程讨论和多门课程连续学习。需要辅助答题时，可以接入自己的 AI 模型。
 
-> **目前脚本最新版本为 1.8.21，请已安装脚本的用户尽快更新。** 旧版若无法检查更新，请从 [GitHub 最新发行](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) 覆盖原脚本并保留设置。安装后刷新学习页。
+> **目前脚本最新版本为 1.8.22，请已安装脚本的用户尽快更新。** 旧版若无法检查更新，请从 [GitHub 最新发行](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) 覆盖原脚本并保留设置。安装后刷新学习页。
 
 作业单页支持最多 512 题。章节测验可识别选项列表中的图片，超星旧版 HTTP 图片地址会优先使用 HTTPS 读取。
 
 用着顺手，欢迎点个 [Star⭐](https://github.com/IrisBud/xuexitong-ai-assistant/stargazers)~ 也可以 [![支持作者](docs/support-badge.svg)](docs/SUPPORT.md)
 
-[![最新版本](docs/readme/version.svg)](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest)
-[![Tampermonkey](https://img.shields.io/badge/Tampermonkey-油猴脚本-267356?style=flat-square)](https://www.tampermonkey.net/)
-[![GitHub Stars](docs/readme/star-count.svg)](https://github.com/IrisBud/xuexitong-ai-assistant/stargazers)
+[![最新版本](docs/readme/version.svg)](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) [![Tampermonkey](https://img.shields.io/badge/Tampermonkey-油猴脚本-267356?style=flat-square)](https://www.tampermonkey.net/) [![GitHub Stars](docs/readme/star-count.svg)](https://github.com/IrisBud/xuexitong-ai-assistant/stargazers)
 
-[![一键安装 / 更新脚本](docs/readme/install.svg)](https://raw.githubusercontent.com/IrisBud/xuexitong-ai-assistant/main/dist/xuexitong-ai-assistant.user.js)
-[![打开使用手册](docs/readme/manual.svg)](https://irisbud.github.io/xuexitong-ai-assistant/)
+[![一键安装 / 更新脚本](docs/readme/install.svg)](https://raw.githubusercontent.com/IrisBud/xuexitong-ai-assistant/main/dist/xuexitong-ai-assistant.user.js) [![打开使用手册](docs/readme/manual.svg)](https://irisbud.github.io/xuexitong-ai-assistant/)
 
 <a id="三步跑起来"></a><a id="安装学习助手"></a><a id="第一次使用从哪里打开学习助手"></a><a id="先跑起来"></a>
 
@@ -25,7 +22,7 @@
 
 <a id="配置-ai"></a><a id="模型配置"></a>
 
-只看视频、读资料，选“不接入 AI”，直接点“开始自动”。需要辅助答题，先到“接口”区保存自己的[模型配置](https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html)，点“测试 AI”，通过后再开始。
+只看视频、读资料，选“不接入 AI”，直接点“开始自动”。需要辅助答题，先到“接口”区保存自己的[模型配置](https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html)，点“测试 AI”，通过后再开始。测试未通过时，点击面板里的[按错误码排查](https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html#errors)。
 
 <details><summary>安装按钮打不开，或只显示一整页代码？</summary>
 
@@ -41,7 +38,7 @@
 <a id="能干什么"></a><a id="能做哪些事"></a>
 
 ## 功能
-<!-- 功能核对版本：1.8.21 -->
+<!-- 功能核对版本：1.8.22 -->
 
 遇到未适配的章节、作业或考试题目，可从面板生成结构报告并反馈。 [看反馈步骤](https://irisbud.github.io/xuexitong-ai-assistant/guides/troubleshooting.html#question-feedback)
 
@@ -60,16 +57,17 @@
 
 | 版本 | 变化 |
 | --- | --- |
+| 1.8.22 · 2026-12-29 | **1.8.22：[作业与测验]作业单页支持 512 题，修复图片选项识别**<br>支持更多图片主观题，接口页可直接查看错误码说明。 |
 | 1.8.21 · 2026-12-28 | **1.8.21：[课程队列]在个人空间检查脚本更新**<br>15 种主题都能从课程队列右上角检查更新，自动检查设置与学习页同步。 |
 | 1.8.20 · 2026-12-28 | **1.8.20：[兼容性]修复脚本猫跨页接续，支持局域网 HTTP 接口**<br>脚本猫可跨页接续课程队列和考试资料。自定义接口支持局域网 HTTP 地址。 |
 | 1.8.19 · 2026-12-26 | **1.8.19：[面板]矮屏显示更完整，修复内容左偏和选中项看不清**<br>矮屏工作区更高，五区入口可滚动。修复内容左偏和奶龙、奶蛙主题选中项看不清。收起后显示运行状态。 |
 | 1.8.18 · 2026-12-11 | **1.8.18：[课程与作业]微课音频逐页播放，扩展阅读理解适配**<br>微课播完当前页再翻页。更多文字阅读理解单选小题可预览和填写。 |
-| 1.8.17 · 2026-12-03 | **1.8.17：[考试]开始前可导入参考资料**<br>逐题页和整卷预览页都能先导入资料，再开始考试辅助。 |
 
 <details><summary>展开查看历史更新</summary>
 
 | 版本 | 变化 |
 | --- | --- |
+| 1.8.17 · 2026-12-03 | **1.8.17：[考试]开始前可导入参考资料**<br>逐题页和整卷预览页都能先导入资料，再开始考试辅助。 |
 | 1.8.16 · 2026-12-02 | **1.8.16：[课程]修复队列卡在「章节」目录**<br>进入章节目录后，能从独立加载的列表打开还有任务点的小节。 |
 | 1.8.15 · 2026-12-01 | **1.8.15：[课程]修复队列卡在「任务」页**<br>开始课程队列后自动切到「章节」，优先打开有待办任务点的小节。更新说明先显示摘要，再列详情。 |
 | 1.8.14 · 2026-12-01 | **1.8.14：[更新]题目反馈与首次启动检查**<br>遇到未适配题目可从面板直接采集并反馈。每次打开学习页后首次点开始时检查更新。历版更新日志也改写了。 |

@@ -78,6 +78,15 @@
         try{vault().migrate();}catch{}
         section.append(heading,feedback,rows,note,link);section.addEventListener('toggle',()=>{if(section.open)render();});document.addEventListener('xxt-profiles-changed',render);render();return section;
     }
+    function errorGuide(){
+        const link=document.createElement('a');
+        link.className='xxt-error-guide';
+        link.href='https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html#errors';
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        link.textContent='按错误码排查';
+        return link;
+    }
     function testResult(button,result){
         const panel=button.closest('[data-xxt-codex-panel]'),dialog=document.createElement('dialog');dialog.className='xxt-test-result';
         const success=result.success;dialog.dataset.imageTestResult=success?'success':'failure';dialog.setAttribute('aria-label','接口测试结果');
@@ -91,6 +100,7 @@
             if(!r.success&&!r.certain){const possible=document.createElement('small');possible.textContent='以上为可能原因，尚未确定唯一原因。';info.append(possible);}
             info.prepend(label,model,description);row.append(art,info);cast.append(row);
         }
+        if(!success)dialog.append(errorGuide());
         close.type='button';close.textContent='知道了';close.autofocus=true;close.onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();button.focus();},{once:true});dialog.append(close);panel.append(dialog);dialog.showModal();
         if(!matchMedia('(prefers-reduced-motion: reduce)').matches){dialog.animate([{opacity:0},{opacity:1}],{duration:200,easing:'cubic-bezier(0.23,1,0.32,1)'});for(const art of dialog.querySelectorAll('.xxt-result-art'))art.animate(art.closest('[data-result]').dataset.result==='success'?[{opacity:0,transform:'translateY(12px) scale(.92) rotate(-3deg)'},{opacity:1,transform:'translateY(-4px) scale(1.02) rotate(2deg)'},{opacity:1,transform:'translateY(0) scale(1) rotate(0)'}]:[{opacity:0,transform:'translateY(8px) scale(.95)'},{opacity:1,transform:'translateX(-4px) scale(1)'},{opacity:1,transform:'translateX(4px) scale(1)'},{opacity:1,transform:'translateX(0) scale(1)'}],{duration:280,easing:'cubic-bezier(0.23,1,0.32,1)'});}
     }
@@ -321,6 +331,7 @@
         const modeNote = document.createElement('p'); modeNote.className = 'xxt-foreground-note';
         const aiForm = aiSettings(onAiChange);
         const routingNote=document.createElement('p');routingNote.className='xxt-route-note';routingNote.textContent='文字题交给文字接口，图片题交给图片接口。没有图片接口时跳过图片题，继续其余任务。';
+        routingNote.append(errorGuide());
         const selectedSummary=make('div','xxt-selected-summary');selectedSummary.dataset.selectedSummary='true';selectedSummary.setAttribute('aria-live','polite');
         const renderSelected=()=>{selectedSummary.replaceChildren();for(const kind of ['text','image']){const c=kind==='text'?XxtAi.load():XxtAi.imageConfig();const line=document.createElement('p');line.textContent=`${kind==='text'?'文字':'图片'}接口：${c?.key?`${c.model||'Codex'}${(kind==='text'?XxtPersonaHealth.active():GM_getValue('xxt-image-connection',{}).fingerprint===XxtPersonas.fingerprint(c)&&Date.now()-GM_getValue('xxt-image-connection',{}).at<86400000)?' · 最近连接成功':' · 请测试确认'}`:'未选择'}`;selectedSummary.append(line);}};
         document.addEventListener('xxt-profiles-changed',renderSelected);document.addEventListener('xxt-connection-changed',renderSelected);renderSelected();

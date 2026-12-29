@@ -56,6 +56,25 @@ try{
  await page.screenshot({path:fileURLToPath(new URL('desktop-study.png',out))});await panel.screenshot({path:fileURLToPath(new URL('panel-study.png',out))});
  const inputSame=await page.evaluate(()=>{window.__originalField=document.querySelector('[data-ai-field=key]');return !!__originalField;});assert(inputSame);
  await tab('ai').click();await page.getByRole('combobox',{name:'运行模式',exact:true}).selectOption('on');await page.locator('[data-ai-settings] > summary').click();assert(await page.locator('[data-ai-field=key]').first().isVisible());assert(await page.locator('[data-action=stop]').isVisible());assert(await page.evaluate(()=>__originalField===document.querySelector('[data-ai-field=key]')));assert.equal(await page.evaluate(()=>__requests.length),0);checks.push('moving-existing-controls-does-not-request-or-replace');
+ const guideURL='https://irisbud.github.io/xuexitong-ai-assistant/guides/ai.html#errors';
+ const guide=panel.locator('.xxt-route-note .xxt-error-guide');
+ assert.equal(await guide.getAttribute('rel'),'noopener noreferrer');
+ const [help]=await Promise.all([ctx.waitForEvent('page'),guide.click()]);
+ await help.waitForURL(guideURL);await help.close();
+ const skins=await page.evaluate(()=>['default','rainbow','ridge','tide','nailoong','naiwa',...Object.keys(XxtPersonas.names).map(id=>'ai-'+id)]);
+ const original=await panel.getAttribute('data-skin');
+ for(const skin of skins){
+   await panel.evaluate((p,id)=>p.dataset.skin=id,skin);
+   assert(await guide.isVisible());
+   await panel.locator('[data-action=connect]').evaluate(b=>XxtAssistantTheme.testResult(b,{success:false,results:[{role:'文字',provider:'custom',model:'fixture',success:false,title:'401',reason:'模拟错误',certain:true}]}));
+   const failure=panel.locator('dialog[open] .xxt-error-guide');
+   assert(await failure.isVisible());assert.equal(await failure.getAttribute('href'),guideURL);
+   await page.keyboard.press('Escape');
+ }
+ await panel.evaluate((p,id)=>p.dataset.skin=id,original);
+ await panel.locator('[data-action=connect]').evaluate(b=>XxtAssistantTheme.testResult(b,{success:true,results:[{role:'文字',provider:'custom',model:'fixture',success:true}]}));
+ assert.equal(await panel.locator('dialog[open] .xxt-error-guide').count(),0);
+ await page.keyboard.press('Escape');checks.push('error-guide-new-tab-and-failure-only-'+skins.length);
  await page.screenshot({path:fileURLToPath(new URL('desktop-ai.png',out))});await panel.screenshot({path:fileURLToPath(new URL('panel-ai.png',out))});
  await page.evaluate(()=>{const pane=document.querySelector('[data-workspace-pane=ai]');const p=document.createElement('p');p.textContent='布局滚动测试 '.repeat(1000);p.dataset.fixtureFiller='true';pane.append(p);pane.scrollTop=120;});
  await tab('study').click();await tab('ai').click();assert((await page.locator('[data-workspace-pane=ai]').evaluate(n=>n.scrollTop))>=119);await page.locator('[data-fixture-filler]').evaluate(n=>n.remove());await page.getByRole('combobox',{name:'运行模式',exact:true}).selectOption('off');checks.push('independent-workspace-scroll-position');
