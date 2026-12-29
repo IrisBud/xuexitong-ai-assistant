@@ -39,7 +39,8 @@
  const writeSubmission=(id,state)=>{const list=(GM_getValue(submissionsKey,[])||[]).filter(x=>x.id!==id);list.push({id,state,at:Date.now()});GM_setValue(submissionsKey,list.slice(-100));};
  async function ask({questions,signal}){
   guard();await globalThis.XxtFonts?.prepare(document,guard);XxtCodexCore.validateQuestions(questions,XxtCodexCore.homeworkQuestionLimit);
-  const entries=A.scan(document),visual=entries.filter(e=>questions.some(q=>q.id===e.question.id)&&XxtDispatch.needsVision(e.question));
+  const ids=new Set(questions.map(q=>q.id));
+  const visual=A.scan(document).filter(e=>ids.has(e.question.id)&&XxtDispatch.needsVision(e.question));
   if(visual.length&&!XxtAi.imageConfig())throw Error(`当前有${visual.length}道图片题，请先配置并测试图片接口；本轮未填写或提交。`);
   const images=[],imageQuestionIds=[];
   for(const e of visual){guard();if(signal.aborted)throw Error('已停止。');notify(`正在准备第${e.question.number}题图片（${images.length+1}/${visual.length}）…`);const target=e.question.type==='essay'?e.title:e.element;images.push(await XxtQuestionCapture.capture(target,{guard:()=>{if(signal.aborted)throw Error('已停止。');guard();}}));imageQuestionIds.push(e.question.id);}
@@ -60,8 +61,8 @@
    verificationStatus?.questionFeedback.show('homework',{...XxtQuestionFeedback.collect(entries),count});
   }});
   const action=operation=>async state=>{try{return await operation(state);}catch(error){notify(error?.message||'作业操作未完成，请检查设置后重试。');throw error;}};
-  const callbacks={review:action(async state=>{guard();return controller.review(state);}),run:action(async state=>{if(!XxtManualVerification.requiresManual())manualHold=false;guard();return controller.run(state);}),preview:action(async state=>{guard();const result=await controller.preview(state);notify(result.answers.map(a=>{
-   const question=result.questions.find(q=>q.id===a.id);
+  const callbacks={review:action(async state=>{guard();return controller.review(state);}),run:action(async state=>{if(!XxtManualVerification.requiresManual())manualHold=false;guard();return controller.run(state);}),preview:action(async state=>{guard();const result=await controller.preview(state);const byId=new Map(result.questions.map(q=>[q.id,q]));notify(result.answers.map(a=>{
+   const question=byId.get(a.id);
    const list=question?.answerFormat==='code'?H.answerValue(question,a)?.texts||['AI 未返回符合题目语言的源代码。']:a.texts||a.choices;
    return `第${question?.number||a.id}题：${question?.answerFormat==='code'?'\n':''}${(list||[]).join('、')}`;
   }).join('\n\n'));})};

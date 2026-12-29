@@ -296,12 +296,48 @@
    if(prior&&prior!==now)throw Error('检测到人工修改，保留作答并取消后续操作。');
    if((current[key]||[]).some(Boolean)&&!prior&&now!==expected)throw Error('已有作答与AI答案不同，保留内容；请先人工检查。');
   };
-  async function apply(page,answers,guard){
+  function checkBindings(page,now){
+   const changed=page.entries.some((e,i)=>{
+    const n=now.entries[i];
+    return !n || e.element!==n.element || e.title!==n.title || e.readingField!==n.readingField ||
+     ['rows','fields','frames'].some(k=>(e[k]?.length||0)!==(n[k]?.length||0)||e[k]?.some((node,j)=>node!==n[k][j]));
+   });
+   if(changed)throw Error('作业或题目已变化，已取消本次操作。');
+  }
+  // Observe only during writes. Consume synchronous mutations before the next
+  // action as well as changes delivered while awaiting native handlers.
+  function watchForm(page,full,checkState){
+   const form=doc.querySelector('.fanyaMarking #submitForm');
+   if(!form||!checkState||!doc.defaultView.MutationObserver)return {guard:full,close(){}};
+   let dirty=false;
+   const classes=s=>(s||'').split(/\s+/).filter(c=>c&&c!=='check_answer').join(' ');
+   function changed(records){
+    for(const r of records){
+     if(r.attributeName==='class' && classes(r.oldValue)===classes(r.target.className?.baseVal??r.target.getAttribute('class')))continue;
+     if(r.attributeName==='value'&&r.target.matches('input[type=hidden]'))continue;
+     dirty=true;break;
+    }
+   }
+   const observer=new doc.defaultView.MutationObserver(changed);
+   observer.observe(form,{subtree:true,attributes:true,attributeOldValue:true,childList:true,characterData:true});
+   return {guard(){
+    changed(observer.takeRecords());
+    if(!form.isConnected||!form.matches('.fanyaMarking #submitForm')||identity()!==page.identity)throw Error('作业或题目已变化，已取消本次操作。');
+    if(dirty){dirty=false;full();}else checkState();
+   },close:()=>observer.disconnect()};
+  }
+  async function apply(page,answers,full,checkState){
    if(readState(page.identity))throw Error('此作业存在提交记录，先人工检查平台状态。');
-   const entries=page.entries.filter(e=>answers.some(a=>a.id===e.question.id));
-   for(const entry of entries){guard();const answer=answers.find(a=>a.id===entry.question.id);ensure(entry,answer);if(entry.question.type==='essay')editorFor(entry);}
+   const watch=watchForm(page,full,checkState);
+   try{await writeAnswers(page,answers,watch.guard);}finally{watch.close();}
+  }
+  async function writeAnswers(page,answers,guard){
+   const index=new Map(answers.map(a=>[a.id,a]));
+   if(index.size!==answers.length)throw Error('题目标识重复，已停止以免填错位置。');
+   const entries=page.entries.filter(e=>index.has(e.question.id));
+   for(const entry of entries){guard();ensure(entry,index.get(entry.question.id));if(entry.question.type==='essay')editorFor(entry);}
    for(const entry of entries){
-    guard();const answer=answers.find(a=>a.id===entry.question.id);ensure(entry,answer);
+    guard();const answer=index.get(entry.question.id);ensure(entry,answer);
     if(entry.question.type==='essay'){
      const e=editorFor(entry),code=entry.question.answerFormat==='code';
      if(code){
@@ -324,7 +360,7 @@
     guard();const actual=readEntry(entry),expected=globalThis.XxtHomework.answerValue(entry.question,answer);if(JSON.stringify(globalThis.XxtHomework.answerValue(entry.question,actual,{readBack:true}))!==JSON.stringify(expected))throw Error('答案未正确写入，未保存或提交。');owned.set(entry.element,JSON.stringify(actual.texts||actual.choices));
    }
   }
-  async function finish(kind,{page,guard,signal}){
+  async function finish(kind,{page,guard,signal,onSubmit}){
    guard();if(readState(page.identity))throw Error('已有提交记录，本轮不重复提交。');
    const button=buttons(doc)[kind];if(!visible(button)||button.classList.contains('disabled')||button.getAttribute('aria-disabled')==='true')throw Error('作业收尾按钮缺失、不唯一或不可用。');
    if(kind==='submit'&&(!globalThis.XxtHomework.normalize(policy()).subjective||policy().subjective!=='ai'))throw Error('未允许AI主观题，不能直接提交。');
@@ -334,8 +370,12 @@
    const observer=new MutationObserver(records=>{for(const m of records){const target=m.target.nodeType===1?m.target:m.target.parentElement;if(target?.closest('[data-xxt-codex-panel]'))continue;for(let n=target;n&&n!==doc.body;n=n.parentElement)changed.add(n);for(const n of m.addedNodes)if(n.nodeType===1){changed.add(n);for(const c of n.querySelectorAll('*'))changed.add(c);}}});
    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden']});
    try{
-    if(kind==='submit')writeState(page.identity,'pending');
-    guard();button.click();const since=Date.now();let confirmationClicked=false;
+    guard();
+    if(kind==='submit'){
+     writeState(page.identity,'pending');
+     onSubmit?.();
+    }
+    button.click();const since=Date.now();let confirmationClicked=false;
     while(Date.now()-since<timeout){
      if(signal.aborted)throw Error('已停止，未继续处理确认窗口。');
      if(hits().some(n=>!prior.has(n)||changed.has(n))){if(kind==='submit')writeState(page.identity,'confirmed');return{state:'confirmed'};}
@@ -346,7 +386,7 @@
     return{state:'unknown'};
    }finally{observer.disconnect();}
   }
-  return{verified:true,scan:getPage,read,apply,finish,assertCurrent,policy};
+  return{verified:true,scan:getPage,read,checkBindings,apply,finish,assertCurrent,policy};
  }
  globalThis.XxtHomeworkDom={scan,buttons,editorFor,readEntry,create};
 })();

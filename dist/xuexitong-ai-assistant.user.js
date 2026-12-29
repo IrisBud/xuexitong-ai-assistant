@@ -5999,9 +5999,11 @@ return {Typr,md5:this.md5};
         const maximum = payload.homework === true ? core.homeworkQuestionLimit : core.pageQuestionLimit;
         if (questions.length > maximum) throw new Error(`单页最多处理${maximum}题，请缩小范围`);
         if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 20)) throw new Error('每批题数必须为1–20');
+        const imageIndex = new Map();
+        payload.imageQuestionIds?.forEach((id,i)=>{ if(!imageIndex.has(id)) imageIndex.set(id,i); });
         for (let i = 0; i < questions.length; i++) {
             const q = questions[i], vision = !routing || needsVision(q), key = !routing ? 'legacy' : vision ? 'vision' : 'text';
-            const own = payload.imageQuestionIds ? (payload.imageQuestionIds.includes(q.id) ? [payload.images[payload.imageQuestionIds.indexOf(q.id)]] : []) :
+            const own = payload.imageQuestionIds ? (imageIndex.has(q.id) ? [payload.images[imageIndex.get(q.id)]] : []) :
                 (payload.images?.length === questions.length ? [payload.images[i]] : payload.images || []);
             const assets = vision ? own.filter(Boolean) : [];
             if (routing && vision && !assets.length) throw new Error('图片题缺少完整截图，未发送不完整题目');
@@ -6040,8 +6042,9 @@ return {Typr,md5:this.md5};
         const check = () => { if (cancelled) throw new Error('已停止本次 AI 调用'); };
         const promise = (async () => {
             const skipped=(payload.questions||[]).filter(q=>needsVision(q)&&!vision?.key).map(q=>({id:q.id,reason:'未配置图片接口，已跳过图片题'}));
-            const accepted=(payload.questions||[]).filter(q=>!skipped.some(x=>x.id===q.id));
-            const parts = batches({...payload,questions:accepted}, { routing:true }), answers = [];
+            const skippedIds=new Set(skipped.map(x=>x.id));
+            const accepted=(payload.questions||[]).filter(q=>!skippedIds.has(q.id));
+            const parts = batches({...payload,questions:accepted}, { routing:true }), answers = new Map();
             for (let i = 0; i < parts.length; i++) {
                 check(); const part = parts[i];
                 const config = part.kind === 'text' ? { ...base, vision: false } : { ...vision, vision: true };
@@ -6053,10 +6056,13 @@ return {Typr,md5:this.md5};
                     const invalid=core.answerLanguageMismatches(part.questions,result.answers);
                     if(invalid.length)throw Error(`题目 ${invalid.join('、')} 应用英文作答，纠正一次后仍返回明显中文；本轮未填写或提交，请检查模型答案`);
                 }
-                answers.push(...result.answers);
+                for (const answer of result.answers) {
+                    if (answers.has(answer.id)) throw Error('模型返回了重复或未知题目');
+                    answers.set(answer.id,answer);
+                }
             }
             check();
-            return { answers: accepted.map(q => answers.find(a => a.id === q.id)),skipped };
+            return { answers: accepted.map(q => answers.get(q.id)),skipped };
         })();
         return { promise, abort() { cancelled = true; active?.abort(); } };
     }
@@ -7684,12 +7690,22 @@ return {Typr,md5:this.md5};
         }
         return null;
     }
+    // A duplicate is ambiguous even when both answers have the same value.
+    function byId(answers) {
+        const index=new Map();
+        for(const a of answers) index.set(a.id,index.has(a.id)?null:a);
+        return index;
+    }
+    function reliable(a) {
+        return a && a.readable!==false && (a.confidence===undefined || a.confidence>=0.8);
+    }
     function compare(questions, current, fresh) {
+        const before=byId(current),after=byId(fresh);
         const result={same:[],different:[],unavailable:[],details:[]};
         for(const q of questions){
-            const left=current.filter(a=>a.id===q.id),right=fresh.filter(a=>a.id===q.id);
-            const a=left.length===1?answerValue(q,left[0],{readBack:true}):null;
-            const b=right.length===1&&right[0].readable!==false&&(right[0].confidence===undefined||right[0].confidence>=0.8)?answerValue(q,right[0]):null;
+            const a=answerValue(q,before.get(q.id),{readBack:true});
+            const answer=after.get(q.id);
+            const b=reliable(answer)?answerValue(q,answer):null;
             const state=!a||!b?'unavailable':JSON.stringify(a)===JSON.stringify(b)?'same':'different';
             result[state].push(q.id);result.details.push({id:q.id,number:q.number||q.id,state,current:a,fresh:b});
         }
@@ -7708,7 +7724,17 @@ return {Typr,md5:this.md5};
             const page=scan(),settings=fingerprint(policy),identity=page.identity,signature=fingerprint(page.questions),answers=fingerprint(adapter.read(page));
             if(operation==='answer'&&submissionStates.has(identity))throw Error('此作业已发起过提交，请先人工确认平台状态；本轮不重复填写或提交。');
             const token=++serial,controller=new AbortController();active=controller;changed(true);
-            const guard=()=>{if(controller.signal.aborted||serial!==token)throw Error('操作已停止，旧答案不会写入。');adapter.assertCurrent?.();const now=scan();if(now.identity!==identity||fingerprint(now.questions)!==signature)throw Error('作业或题目已变化，已取消本次操作。');if(adapter.policy&&fingerprint(normalize(adapter.policy()))!==settings)throw Error('作业设置已变化，已取消本次操作。');};
+            const checkState=()=>{
+                if(controller.signal.aborted||serial!==token)throw Error('操作已停止，旧答案不会写入。');
+                adapter.assertCurrent?.();
+                if(adapter.policy&&fingerprint(normalize(adapter.policy()))!==settings)throw Error('作业设置已变化，已取消本次操作。');
+            };
+            const guard=()=>{
+                checkState();
+                const now=scan();
+                if(now.identity!==identity||fingerprint(now.questions)!==signature)throw Error('作业或题目已变化，已取消本次操作。');
+                adapter.checkBindings?.(page,now);
+            };
             try{
                 guard();
                 const skipped=page.questions.filter(q=>q.type==='essay'&&policy.subjective==='skip');
@@ -7724,20 +7750,24 @@ return {Typr,md5:this.md5};
                 // absent from the question payload so they cannot anchor the model.
                 const response=await ask({questions,signal:controller.signal,independent:true,operation});
                 guard();
-                if(fingerprint(adapter.read(page))!==answers)throw Error('作答内容在请求期间变化，已保留现有内容，请重新操作。');
+                const current=adapter.read(page);
+                if(fingerprint(current)!==answers)throw Error('作答内容在请求期间变化，已保留现有内容，请重新操作。');
                 const fresh=response.answers;
                 if(!Array.isArray(fresh))throw Error('AI没有返回有效答案。');
-                const report=compare(questions,adapter.read(page),fresh);
                 if(operation==='preview')return{questions,answers:fresh,skipped:skipped.map(q=>q.id)};
                 if(operation==='review'){
+                    const report=compare(questions,current,fresh);
                     const result={round:++round,...report,skipped:skipped.map(q=>q.id)};
                     notify(`第${round}轮复查：一致${report.same.length}题，不一致${report.different.length}题，无法比较${report.unavailable.length}题。`);
                     return result;
                 }
-                const invalidCode=questions.find(q=>q.answerFormat==='code'&&fresh.some(a=>a.id===q.id&&!answerValue(q,a)));
-                if(invalidCode)throw Error('第 '+invalidCode.number+' 题未返回符合题目语言的源代码，请先预览并复核。');
-                if(questions.some(q=>fresh.filter(a=>a.id===q.id).length!==1||fresh.find(a=>a.id===q.id)?.readable===false||(fresh.find(a=>a.id===q.id)?.confidence!==undefined&&fresh.find(a=>a.id===q.id).confidence<0.8)||!answerValue(q,fresh.find(a=>a.id===q.id))))throw Error('部分题目没有可用答案或置信度不足，本次不写入、不保存、不提交。');
-                guard();await adapter.apply(page,fresh,guard);guard();
+                const indexed=byId(fresh);
+                for(const q of questions){
+                    const answer=indexed.get(q.id), value=answerValue(q,answer);
+                    if(q.answerFormat==='code'&&!value)throw Error('第 '+q.number+' 题未返回符合题目语言的源代码，请先预览并复核。');
+                    if(!reliable(answer)||!value)throw Error('部分题目没有可用答案或置信度不足，本次不写入、不保存、不提交。');
+                }
+                guard();await adapter.apply(page,fresh,guard,checkState);guard();
                 const written=compare(questions,adapter.read(page),fresh);
                 if(written.different.length||written.unavailable.length)throw Error('填写结果未通过读取核对，未执行保存或提交。');
                 if(policy.after!=='none'){
@@ -7745,10 +7775,11 @@ return {Typr,md5:this.md5};
                     if(!adapter.finish)throw Error('按钮行为尚未适配，已填写；请自行检查后处理。');
                     // A real adapter must distinguish clicked/unknown from an
                     // observed new success signal. Never retry an uncertain submit.
-                    if(policy.after==='submit')submissionStates.set(identity,'pending');
-                    const outcome=await adapter.finish(policy.after,{page,guard,signal:controller.signal});
+                    const onSubmit=()=>submissionStates.set(identity,'pending');
+                    const outcome=await adapter.finish(policy.after,{page,guard,signal:controller.signal,onSubmit});
+                    // Adapters returning an unknown result also imply a possible click.
+                    if(policy.after==='submit')submissionStates.set(identity,outcome?.state==='confirmed'?'confirmed':'pending');
                     if(outcome?.state!=='confirmed')throw Error('收尾操作结果未确认，请人工检查；脚本不会自动重复提交。');
-                    if(policy.after==='submit')submissionStates.set(identity,'confirmed');
                 }
                 notify(policy.after==='none'?'已填写可处理题目；未执行额外保存或提交。':policy.after==='save'?'已观察到暂时保存成功。':'已观察到作业提交成功；成绩需以平台显示为准。');
                 return {filled:questions.map(q=>q.id),skipped:skipped.map(q=>q.id),after:policy.after};
@@ -9546,12 +9577,48 @@ startxref
    if(prior&&prior!==now)throw Error('检测到人工修改，保留作答并取消后续操作。');
    if((current[key]||[]).some(Boolean)&&!prior&&now!==expected)throw Error('已有作答与AI答案不同，保留内容；请先人工检查。');
   };
-  async function apply(page,answers,guard){
+  function checkBindings(page,now){
+   const changed=page.entries.some((e,i)=>{
+    const n=now.entries[i];
+    return !n || e.element!==n.element || e.title!==n.title || e.readingField!==n.readingField ||
+     ['rows','fields','frames'].some(k=>(e[k]?.length||0)!==(n[k]?.length||0)||e[k]?.some((node,j)=>node!==n[k][j]));
+   });
+   if(changed)throw Error('作业或题目已变化，已取消本次操作。');
+  }
+  // Observe only during writes. Consume synchronous mutations before the next
+  // action as well as changes delivered while awaiting native handlers.
+  function watchForm(page,full,checkState){
+   const form=doc.querySelector('.fanyaMarking #submitForm');
+   if(!form||!checkState||!doc.defaultView.MutationObserver)return {guard:full,close(){}};
+   let dirty=false;
+   const classes=s=>(s||'').split(/\s+/).filter(c=>c&&c!=='check_answer').join(' ');
+   function changed(records){
+    for(const r of records){
+     if(r.attributeName==='class' && classes(r.oldValue)===classes(r.target.className?.baseVal??r.target.getAttribute('class')))continue;
+     if(r.attributeName==='value'&&r.target.matches('input[type=hidden]'))continue;
+     dirty=true;break;
+    }
+   }
+   const observer=new doc.defaultView.MutationObserver(changed);
+   observer.observe(form,{subtree:true,attributes:true,attributeOldValue:true,childList:true,characterData:true});
+   return {guard(){
+    changed(observer.takeRecords());
+    if(!form.isConnected||!form.matches('.fanyaMarking #submitForm')||identity()!==page.identity)throw Error('作业或题目已变化，已取消本次操作。');
+    if(dirty){dirty=false;full();}else checkState();
+   },close:()=>observer.disconnect()};
+  }
+  async function apply(page,answers,full,checkState){
    if(readState(page.identity))throw Error('此作业存在提交记录，先人工检查平台状态。');
-   const entries=page.entries.filter(e=>answers.some(a=>a.id===e.question.id));
-   for(const entry of entries){guard();const answer=answers.find(a=>a.id===entry.question.id);ensure(entry,answer);if(entry.question.type==='essay')editorFor(entry);}
+   const watch=watchForm(page,full,checkState);
+   try{await writeAnswers(page,answers,watch.guard);}finally{watch.close();}
+  }
+  async function writeAnswers(page,answers,guard){
+   const index=new Map(answers.map(a=>[a.id,a]));
+   if(index.size!==answers.length)throw Error('题目标识重复，已停止以免填错位置。');
+   const entries=page.entries.filter(e=>index.has(e.question.id));
+   for(const entry of entries){guard();ensure(entry,index.get(entry.question.id));if(entry.question.type==='essay')editorFor(entry);}
    for(const entry of entries){
-    guard();const answer=answers.find(a=>a.id===entry.question.id);ensure(entry,answer);
+    guard();const answer=index.get(entry.question.id);ensure(entry,answer);
     if(entry.question.type==='essay'){
      const e=editorFor(entry),code=entry.question.answerFormat==='code';
      if(code){
@@ -9574,7 +9641,7 @@ startxref
     guard();const actual=readEntry(entry),expected=globalThis.XxtHomework.answerValue(entry.question,answer);if(JSON.stringify(globalThis.XxtHomework.answerValue(entry.question,actual,{readBack:true}))!==JSON.stringify(expected))throw Error('答案未正确写入，未保存或提交。');owned.set(entry.element,JSON.stringify(actual.texts||actual.choices));
    }
   }
-  async function finish(kind,{page,guard,signal}){
+  async function finish(kind,{page,guard,signal,onSubmit}){
    guard();if(readState(page.identity))throw Error('已有提交记录，本轮不重复提交。');
    const button=buttons(doc)[kind];if(!visible(button)||button.classList.contains('disabled')||button.getAttribute('aria-disabled')==='true')throw Error('作业收尾按钮缺失、不唯一或不可用。');
    if(kind==='submit'&&(!globalThis.XxtHomework.normalize(policy()).subjective||policy().subjective!=='ai'))throw Error('未允许AI主观题，不能直接提交。');
@@ -9584,8 +9651,12 @@ startxref
    const observer=new MutationObserver(records=>{for(const m of records){const target=m.target.nodeType===1?m.target:m.target.parentElement;if(target?.closest('[data-xxt-codex-panel]'))continue;for(let n=target;n&&n!==doc.body;n=n.parentElement)changed.add(n);for(const n of m.addedNodes)if(n.nodeType===1){changed.add(n);for(const c of n.querySelectorAll('*'))changed.add(c);}}});
    observer.observe(doc.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['style','class','hidden']});
    try{
-    if(kind==='submit')writeState(page.identity,'pending');
-    guard();button.click();const since=Date.now();let confirmationClicked=false;
+    guard();
+    if(kind==='submit'){
+     writeState(page.identity,'pending');
+     onSubmit?.();
+    }
+    button.click();const since=Date.now();let confirmationClicked=false;
     while(Date.now()-since<timeout){
      if(signal.aborted)throw Error('已停止，未继续处理确认窗口。');
      if(hits().some(n=>!prior.has(n)||changed.has(n))){if(kind==='submit')writeState(page.identity,'confirmed');return{state:'confirmed'};}
@@ -9596,7 +9667,7 @@ startxref
     return{state:'unknown'};
    }finally{observer.disconnect();}
   }
-  return{verified:true,scan:getPage,read,apply,finish,assertCurrent,policy};
+  return{verified:true,scan:getPage,read,checkBindings,apply,finish,assertCurrent,policy};
  }
  globalThis.XxtHomeworkDom={scan,buttons,editorFor,readEntry,create};
 })();
@@ -9642,7 +9713,8 @@ startxref
  const writeSubmission=(id,state)=>{const list=(GM_getValue(submissionsKey,[])||[]).filter(x=>x.id!==id);list.push({id,state,at:Date.now()});GM_setValue(submissionsKey,list.slice(-100));};
  async function ask({questions,signal}){
   guard();await globalThis.XxtFonts?.prepare(document,guard);XxtCodexCore.validateQuestions(questions,XxtCodexCore.homeworkQuestionLimit);
-  const entries=A.scan(document),visual=entries.filter(e=>questions.some(q=>q.id===e.question.id)&&XxtDispatch.needsVision(e.question));
+  const ids=new Set(questions.map(q=>q.id));
+  const visual=A.scan(document).filter(e=>ids.has(e.question.id)&&XxtDispatch.needsVision(e.question));
   if(visual.length&&!XxtAi.imageConfig())throw Error(`当前有${visual.length}道图片题，请先配置并测试图片接口；本轮未填写或提交。`);
   const images=[],imageQuestionIds=[];
   for(const e of visual){guard();if(signal.aborted)throw Error('已停止。');notify(`正在准备第${e.question.number}题图片（${images.length+1}/${visual.length}）…`);const target=e.question.type==='essay'?e.title:e.element;images.push(await XxtQuestionCapture.capture(target,{guard:()=>{if(signal.aborted)throw Error('已停止。');guard();}}));imageQuestionIds.push(e.question.id);}
@@ -9663,8 +9735,8 @@ startxref
    verificationStatus?.questionFeedback.show('homework',{...XxtQuestionFeedback.collect(entries),count});
   }});
   const action=operation=>async state=>{try{return await operation(state);}catch(error){notify(error?.message||'作业操作未完成，请检查设置后重试。');throw error;}};
-  const callbacks={review:action(async state=>{guard();return controller.review(state);}),run:action(async state=>{if(!XxtManualVerification.requiresManual())manualHold=false;guard();return controller.run(state);}),preview:action(async state=>{guard();const result=await controller.preview(state);notify(result.answers.map(a=>{
-   const question=result.questions.find(q=>q.id===a.id);
+  const callbacks={review:action(async state=>{guard();return controller.review(state);}),run:action(async state=>{if(!XxtManualVerification.requiresManual())manualHold=false;guard();return controller.run(state);}),preview:action(async state=>{guard();const result=await controller.preview(state);const byId=new Map(result.questions.map(q=>[q.id,q]));notify(result.answers.map(a=>{
+   const question=byId.get(a.id);
    const list=question?.answerFormat==='code'?H.answerValue(question,a)?.texts||['AI 未返回符合题目语言的源代码。']:a.texts||a.choices;
    return `第${question?.number||a.id}题：${question?.answerFormat==='code'?'\n':''}${(list||[]).join('、')}`;
   }).join('\n\n'));})};
@@ -10287,21 +10359,22 @@ startxref
         return null;
     }
 
-    async function collectList(doc, guard, report) {
+    async function collectList(doc, guard, report, previous = []) {
         if (!await waitFor(() => doc.querySelector('#centerMain .dataCon ul.dataBody'),guard))
             throw Error('话题列表尚未加载');
-        const rows = new Map();
+        const rows = new Map(previous.map(row => [row.id,row]));
+        const target = rows.size + limit;
         for (;;) {
             guard();
-            for (const row of listRows(doc)) {
+            for (const row of listRows(doc,Infinity)) {
                 if (!rows.has(row.id)) rows.set(row.id,row);
-                if (rows.size >= limit) return [...rows.values()];
+                if (rows.size >= target) return [...rows.values()];
             }
             const next = loadMore(doc);
             if (!next) return [...rows.values()];
             report('已收录 ' + rows.size + ' 条，正在加载更多…');
             next.click();
-            const changed = await waitFor(() => listRows(doc).some(row => !rows.has(row.id)) ||
+            const changed = await waitFor(() => listRows(doc,Infinity).some(row => !rows.has(row.id)) ||
                 !!doc.querySelector('#centerMain .dataCon .loadMore.loadEnd'),guard);
             if (!changed) throw Error('平台未返回下一批，已停止继续加载');
         }
@@ -10342,15 +10415,27 @@ startxref
 
     async function readReplies(doc, scope, rows, guard) {
         return withHistory(doc,scope,'myReply',guard,async history => {
-            const keys = new Set();
+            const keys = new Set(), selector = '.subPageMain ul.dataBody > li.dataBody_topic';
+            const ready = () => {
+                const list = history.querySelector('.subPageMain ul.dataBody');
+                if (!list || list.closest('[aria-busy="true"]') ||
+                    history.querySelector('.subPageMain .loadMore[aria-busy="true"]')) return false;
+                const items = [...history.querySelectorAll(selector)];
+                if (!items.length) return !!history.querySelector('.subPageMain .loadMore.loadEnd');
+                return items.every(item => {
+                    const original = item.querySelector('a.topicli_link .topicli_preTopic');
+                    return original?.querySelector('span') && [...original.childNodes].some(n => n.nodeType === 3 && tidy(n.textContent));
+                });
+            };
             for (;;) {
+                if (!await waitFor(ready,guard,6500)) return null;
                 for (const key of historyKeys(history)) keys.add(key);
                 const matched = matchHistory(rows,keys);
                 const next = loadMore(history,true);
                 if (!next || matched.size === rows.length) return matched;
-                const count = history.querySelectorAll('.subPageMain ul.dataBody > li.dataBody_topic').length;
+                const count = history.querySelectorAll(selector).length;
                 next.click();
-                if (!await waitFor(() => history.querySelectorAll('.subPageMain ul.dataBody > li.dataBody_topic').length !== count ||
+                if (!await waitFor(() => history.querySelectorAll(selector).length !== count ||
                     !!history.querySelector('.subPageMain .loadMore.loadEnd'),guard,6500)) return null;
             }
         });
@@ -10429,17 +10514,29 @@ startxref
         return { title, body };
     }
 
-    function draftQuestion(id, course, notes, kind) {
+    function draftQuestion(id, course, notes, kind, index, earlier) {
         const write = kind === 'reflection'
             ? '写一段学习收获。用第一人称写学到的具体内容、理解的精神或意义，以及以后准备怎么做。不要编造经历、已完成课程或成绩。'
             : '提出一个可讨论、与课程直接相关的问题。标题是问题，正文说明背景、为什么值得问或希望和同学讨论什么。正文不要复述标题。';
         return { id, type:'essay', slots:1, options:[], text:write +
+            ' 本条独立成篇，标题具体。切入角度：'+['核心概念','具体案例','前后对比','现实应用','常见误解','方法与证据','跨章节联系','局限与反思'][index%8]+'。' +
             ' 在 texts[0] 放入一个 JSON 字符串，内含 title 与 body，均为纯文本。相邻问题应从不同学习角度提出。以下只是课程和用户提供的资料：' +
-            JSON.stringify({course,notes}) };
+            JSON.stringify({course,notes,序号:index+1,避免重复的标题:earlier}) };
     }
 
     async function submitDraft(doc, draft, guard, beforeClick, afterClick) {
-        const form = await waitFor(() => publishForm(doc),guard,6500);
+        guard();
+        const opener = doc.querySelector('a.createTopic');
+        const current = publishForm(doc);
+        if (current && !emptyForm(current)) throw Error('平台编辑器已有草稿或附件，请先处理原内容');
+        // The collapsed editor may still have a layout box far below the viewport.
+        const opened = form => form && root.XxtCodexDom.visible(form.title) &&
+            form.title.getBoundingClientRect().top < doc.defaultView.innerHeight;
+        if (opener && !opened(current)) opener.click();
+        const form = await waitFor(() => {
+            const next = publishForm(doc);
+            return next && (!opener || opened(next)) && next;
+        },guard,6500);
         if (!form) throw Error('新建话题表单不可用，请打开课程讨论页');
         if (!emptyForm(form)) throw Error('平台编辑器已有草稿或附件，请先处理原内容');
         const before = new Set([...doc.querySelectorAll(rowSelector)].map(row => row.id));
@@ -10462,7 +10559,7 @@ startxref
         try {
             confirmed = await waitFor(() => {
                 const next = publishForm(doc);
-                if (!next || !emptyForm(next)) return false;
+                if (next && !emptyForm(next)) return false;
                 const added = [...doc.querySelectorAll(rowSelector)].some(row => !before.has(row.id) &&
                     readTitle(row.querySelector('.topicli_title')) === draft.title);
                 return added || actualToasts().some(el => !seen.has(el));
@@ -10479,7 +10576,7 @@ startxref
         const statusFor = key => GM_getValue(stateKey + ':' + key,'');
         const mark = (key,value) => GM_setValue(stateKey + ':' + key,value);
         let rows = [], selected = new Set(), matched = new Set(), operation, owner, request;
-        let historyChecked = false;
+        let historyChecked = false, hasMore = false;
         const add = (host,tag,text='',className='') => {
             const el = doc.createElement(tag);
             if (text) el.textContent = text;
@@ -10506,7 +10603,7 @@ startxref
             syncTheme();
         };
         panel.dataset.collapsed = 'true';
-        const status = add(surface,'p','读取话题后可勾选需要回复的内容。','xxt-course-discussion-status');
+        const status = add(surface,'p','读取后勾选话题，可回复或点赞。已回复的话题仅参与点赞。','xxt-course-discussion-status');
         status.setAttribute('role','status');
         const notify = text => { status.textContent = text; };
         const actionBar = add(surface,'div','','xxt-course-discussion-actions');
@@ -10522,12 +10619,13 @@ startxref
         const amount = add(amountRow,'input'); amount.type = 'number'; amount.min = amount.step = amount.value = '1';
         const notes = add(add(composer,'label','课程要点（可选） '),'textarea');
         notes.rows = 2; notes.placeholder = '例如课程主题、读到的章节或想谈的学习收获';
-        type.onchange = () => { amountRow.hidden = type.value === 'reflection'; };
         const writeOptions = add(composer,'div','','xxt-course-discussion-actions');
         const button = (host,label,handler) => {
             const el = add(host,'button',label); el.type = 'button'; el.onclick = handler; return el;
         };
         const read = button(actionBar,'读取话题',() => start('read',readTopics));
+        const more = button(actionBar,'再读 50 条',() => start('read',job => readTopics(job,true)));
+        const like = button(actionBar,'点赞选中话题',() => start('like',runLikes));
         const reply = button(actionBar,'回复选中话题',() => start('reply',runReplies));
         const stop = button(headerActions,'停止',() => cancel('已停止，已确认的回复和发表记录保留'));
         const publish = button(writeOptions,'发布话题',() => start('publish',runPublish));
@@ -10548,8 +10646,7 @@ startxref
         });
         checked.onchange = () => { release.disabled = !checked.checked || !!operation; };
         let reviewing;
-        function samePending(record) {
-            const current = statusFor('pending-publish');
+        function samePending(record,current = statusFor('pending-publish')) {
             return !!current && !!record && current.title === record.title && current.at === record.at;
         }
         function clearPending(record) {
@@ -10561,23 +10658,28 @@ startxref
         const syncTheme = () => root.XxtAssistantTheme.syncSurface(panel);
 
         function rowState(row) {
-            if (statusFor(row.id) === 'published' || matched.has(row.id)) return '已回复';
-            if (statusFor(row.id) === 'uncertain') return '待核对';
+            const state = statusFor(row.id);
+            if (state === 'published' || matched.has(row.id)) return '已回复';
+            if (state === 'uncertain') return '待核对';
             return '';
         }
         function refresh() {
             read.disabled = !!operation;
-            reply.disabled = !!operation || !selected.size;
+            more.hidden = !hasMore;
+            more.disabled = !!operation;
+            like.disabled = !!operation || !selected.size;
+            reply.disabled = !!operation || ![...selected].some(id => !rowState({id}));
             type.disabled = amount.disabled = notes.disabled = !!operation;
-            publish.disabled = !!operation || !!statusFor('pending-publish');
-            reconcile.hidden = !statusFor('pending-publish');
+            const pending = statusFor('pending-publish');
+            publish.disabled = !!operation || !!pending;
+            reconcile.hidden = !pending;
             reconcile.disabled = !!operation;
-            if (operation || !samePending(reviewing)) { reviewing = null; checked.checked = false; }
+            if (operation || !samePending(reviewing,pending)) { reviewing = null; checked.checked = false; }
             manual.hidden = !reviewing;
             release.disabled = !checked.checked || !reviewing;
             titleHint.textContent = reviewing ? '上次话题：'+reviewing.title : '';
             stop.hidden = !operation;
-            totals.textContent = '已收录 '+rows.length+' / '+limit+' 条 · 已选 '+selected.size+' 条' +
+            totals.textContent = '已收录 '+rows.length+' 条 · 已选 '+selected.size+' 条' +
                 (rows.length && !historyChecked ? ' · 历史回复待核对' : '');
         }
         function render() {
@@ -10588,9 +10690,12 @@ startxref
                 const check = add(item,'input'); check.type = 'checkbox';
                 const state = rowState(row);
                 check.checked = selected.has(row.id);
-                check.disabled = !!state || !!operation;
+                check.disabled = !!operation || (!!state && !likeControl(row));
+                if (state && !check.disabled) check.title = '仅用于点赞';
                 check.onchange = () => { if (check.checked) selected.add(row.id); else selected.delete(row.id); refresh(); };
                 const title = add(item,'span',row.label); title.title = row.label;
+                const praise = statusFor('like:'+row.id);
+                if (praise) add(li,'strong',praise==='liked'?'已点赞':'点赞待核对','xxt-course-discussion-mark');
                 if (state) add(li,'strong',state,'xxt-course-discussion-mark').dataset.state = state === '已回复' ? 'done' : 'pending';
             }
             refresh();
@@ -10619,7 +10724,7 @@ startxref
             const job = { kind };
             try {
                 operation = job; render(); guard(job);
-                if (kind !== 'read' && kind !== 'verify' && !GM_getValue('xxt-ai-enabled',!!root.XxtAi.load().key)) throw Error('请先在主面板接入 AI');
+                if ((kind === 'publish' || kind === 'reply') && !GM_getValue('xxt-ai-enabled',!!root.XxtAi.load().key)) throw Error('请先在主面板接入 AI');
                 const run = async lock => {
                     if (!lock) throw Error('同一课程的讨论操作已在另一个页面运行');
                     await task(job);
@@ -10631,17 +10736,52 @@ startxref
                 if (operation === job) { owner?.close(); owner = null; operation = null; render(); }
             }
         }
-        async function readTopics(job) {
+        function likeControl(row) {
+            const li = doc.getElementById(row.id);
+            if (!li || li.querySelector('a.topicli_link') !== row.link) return null;
+            const el = li.querySelector('.topic_interactive .like');
+            const target = el?.getAttribute('onclick')?.match(/^\s*Discuss\.addOrCancelPraise\(\s*(\d+)\s*,/);
+            return target && 'topicId_'+target[1] === row.id ? el : null;
+        }
+        function unliked(el) {
+            return el?.className === 'like' && el.querySelector(':scope > i')?.className === 'likeIcon' &&
+                !el.matches('[aria-pressed="true"],[aria-disabled="true"],[aria-busy="true"],[title*="取消"]');
+        }
+        async function runLikes(job) {
+            const chosen = rows.filter(row => selected.has(row.id));
+            let done = 0, skipped = 0;
+            for (const row of chosen) {
+                guard(job);
+                const el = likeControl(row);
+                const key = 'like:'+row.id;
+                if (!unliked(el) || statusFor(key) || !root.XxtCodexDom.visible(el)) { skipped++; continue; }
+                notify('正在点赞 '+(done+skipped+1)+' / '+chosen.length+'…');
+                mark(key,'pending');
+                el.click();
+                const changed = await waitFor(() => likeControl(row) === el &&
+                    (el.matches('[aria-pressed="true"],[title*="取消点赞"]') ||
+                     /\b(?:active|liked|likeIconOn|likeCur|praiseOn|selected|current|likeOn|on|likeIconActive|likeActive)\b/i.test(el.className+' '+el.querySelector('i')?.className)),() => guard(job),4500);
+                if (!changed) throw Error('已点赞 '+done+' 条，下一条状态待核对，已停止。');
+                mark(key,'liked');
+                done++;
+            }
+            notify('页面显示已点赞 '+done+' 条，跳过 '+skipped+' 条。');
+        }
+        async function readTopics(job,append = false) {
             notify('正在读取课程话题…');
-            rows = await collectList(doc,() => guard(job),notify);
-            matched = new Set(); historyChecked = false;
-            selected = new Set([...selected].filter(id => rows.some(row => row.id === id)));
+            const batch = await collectList(doc,() => guard(job),notify,append ? rows : []);
+            guard(job);
+            const known = new Map(batch.map(row => [row.id,row]));
+            hasMore = !!loadMore(doc) || listRows(doc,Infinity).some(row => !known.has(row.id));
+            rows = batch;
+            historyChecked = false;
+            selected = new Set([...selected].filter(id => known.has(id)));
             render();
             if (rows.length) {
                 const result = await readReplies(doc,scope,rows,() => guard(job));
                 guard(job);
                 if (result) { matched = result; historyChecked = true; }
-                selected = new Set([...selected].filter(id => !rowState({id})));
+                selected = new Set([...selected].filter(id => !rowState({id}) || likeControl(known.get(id))));
             }
             notify(rows.length ? '已收录 '+rows.length+' 条话题'+(historyChecked ? '，已核对平台回复历史。' : '，平台回复历史暂未读到。') : '平台列表暂无话题。');
         }
@@ -10674,27 +10814,31 @@ startxref
         }
         async function runPublish(job) {
             if (statusFor('pending-publish')) throw Error('请先核对上一次发布结果');
-            const count = type.value === 'reflection' ? 1 : amount.valueAsNumber;
+            const count = amount.valueAsNumber;
             if (!Number.isSafeInteger(count) || count < 1) throw Error('请输入有效的发布数量');
             const form = publishForm(doc);
-            if (!form || !emptyForm(form)) throw Error('请打开课程的新建话题空表单');
+            if (form ? !emptyForm(form) : !doc.querySelector("a.createTopic")) throw Error('请打开课程的新建话题空表单');
             const course = tidy(doc.title);
             if (!course) throw Error('页面未显示课程名，请填写后再发布');
-            const existing = new Set(listRows(doc).map(row => row.title).filter(Boolean));
+            const bodies = new Set(), generated = [];
+            const existing = new Set(listRows(doc,Infinity).map(row => row.title).filter(Boolean));
             let done = 0;
             try {
                 while (done < count) {
                     guard(job);
                     const size = Math.min(5,count-done);
                     const questions = Array.from({length:size},(_,i) =>
-                        draftQuestion('post-'+(done+i+1),course,notes.value,type.value));
+                        draftQuestion('post-'+(done+i+1),course,notes.value,type.value,done+i,generated.slice(-12)));
                     notify('正在生成话题 '+(done+1)+'–'+(done+size)+' / '+count+'…');
                     const response = await ask(job,{questions,history:[]},true);
                     guard(job);
                     const drafts = questions.map(q => parseDraft(response.answers?.find(answer => answer.id === q.id)));
                     for (const draft of drafts) {
                         if (existing.has(draft.title)) throw Error('生成了重复标题，已停止本批发布');
+                        if (bodies.has(tidy(draft.body))) throw Error('生成了重复正文，已停止本批发布');
+                        bodies.add(tidy(draft.body));
                         existing.add(draft.title);
+                        generated.push(draft.title);
                     }
                     for (const draft of drafts) {
                         notify('正在发布 '+(done+1)+' / '+count+'…');
@@ -11625,7 +11769,7 @@ startxref
     let epoch = 0, frameClaimAt = 0, frameClaimTask = '', grantAt = 0, unloaded = false, parentManaged = false, navigationContent = null;
     let coordinator = null, coordinatorDistance = Infinity, expectedCheckTask = '', expectedVideoTask = '', navigationRequested = false;
     let expectedDocumentTask = '', documentReportedTask = '', openedDocument = null, documentOwner = null, grantedDocumentIds = null;
-    let topicOwner = null, topicReportedTask = '';
+    let topicOwner = null;
     let discussionOwner = null;
     const skippedDiscussions = new Set();
     let pageReviewNeeded = false, pageSignature = '', pageChangedAt = 0, pageBlockedAt = 0;
@@ -11838,7 +11982,7 @@ startxref
     function setTask(value) {
         if (task === value) return;
         if(retryQueue?.current){const active=catalogSnapshot().find(x=>x.node.classList.contains('posCatalog_active'));if(active&&(active.index!==retryQueue.current.index||active.title!==retryQueue.current.title)){retryQueue=null;automatic=false;stopped=true;notify('检测到手动切章，已取消集中补做。');}}
-        topicOwner?.cancel(); topicOwner = null; topicReportedTask = '';
+        topicOwner?.cancel(); topicOwner = null;
         discussionOwner?.cancel(); skippedDiscussions.clear();
         pageReviewNeeded = false; pageSignature = ''; pageChangedAt = Date.now(); pageBlockedAt = 0;
         if (microCourseProgress.size) pageVideo?.pause();
@@ -12276,7 +12420,7 @@ startxref
         videoSettlements.clear();advancedMedia.clear();microCourseProgress.clear();
         skippedAssets.clear(); skippedMarkers.clear(); skippedQuizWindows.clear();awaitingReviewAssets.clear();awaitingReviewMarkers.clear();
         completedFileAssets.clear();
-        documentReportedTask = ''; topicReportedTask = ''; navigationRequested = false; videoFinishProbe = null;
+        documentReportedTask = ''; navigationRequested = false; videoFinishProbe = null;
         pageReviewNeeded = false; pageSignature = ''; pageChangedAt = Date.now(); pageBlockedAt = 0; pageVideo = null;
     }
     function syncCard() {
@@ -13288,7 +13432,7 @@ startxref
         const readingTask = `${task}${currentCard ? `/card:${currentCard}` : ''}${allEntries.length > 1 ? `/topic:${allEntries.indexOf(entries[0])}` : ''}`;
         if (await topicOwner.step(entries[0], readingTask)) {
             topicDone.add(entries[0].element); topicOwner.cancel(); topicOwner = null;
-            topicReportedTask = task; pageReviewNeeded = true;
+            pageReviewNeeded = true;
             await continueKnowledge('专题目录每项已前台停留90秒');
         }
         return true;
@@ -14108,167 +14252,188 @@ startxref
 
         if (coursePage() && event.source !== pageWindow && descendant(pageWindow, event.source)) {
             if (quietNow() && !['stop', 'pause', 'ready', 'video-ready', 'document-ready'].includes(data.type)) return;
-            if (data.type === 'video-quiz-ready' && !skippedQuizWindows.has(event.source) && data.viewVisible !== false && visibleDescendant(pageWindow, event.source)) {
-                if (task && task !== courseTask()) return;
-                if (typeof data.quizSignature !== 'string' || retiredQuizForms.has(`${data.nonce}/${data.quizSignature}`)) return;
-                // Document access alone does not prove the parent scanner saw
-                // this dynamically mounted form. Delegate only a missing form;
-                // retain an existing child lease until it reports completion.
-                const detectedHere = Q.across(pageWindow).some(hit => hit.win === event.source);
-                if (quizFrames.has(event.source) || !detectedHere) {
-                    const previous = quizFrames.get(event.source);
-                    const newClaim = !previous || previous.nonce !== data.nonce || previous.task !== courseTask() || previous.signature !== data.quizSignature;
-                    quizFrames.set(event.source, { nonce: data.nonce, task: courseTask(), at: Date.now(), signature: data.quizSignature });
-                    post(event.source, 'owner', { target: data.nonce });
-                    if (automatic && !stopped) post(event.source, 'grant-video-quiz', { target: data.nonce, task: courseTask(), resume: newClaim });
-                }
+            switch (data.type) {
+                case 'video-quiz-ready': case 'video-quiz-finished': return handleQuizFrame(event,data);
+                case 'document-ready': case 'document-finished': case 'document-unrecognized': return handleDocumentFrame(event,data);
+                case 'confirm-request': case 'confirm-cancel': return handleConfirmationFrame(event,data);
+                case 'video-ready': case 'video-ended': return handleVideoFrame(event,data);
+                default: return handleStudyFrame(event,data);
             }
-            if (data.type === 'video-quiz-finished' && data.task === courseTask() && quizFrames.get(event.source)?.nonce === data.nonce) {
-                quizFrames.delete(event.source);
-                if (automatic && !stopped && parentHasVideo()) {
-                    if (window.app._getVideoEl()?.ended) window.app._continueAfterVideo(); else window.app.play();
-                }
-            }
-            if (data.type === 'document-ready' && !F.find(document).length && !completedDocumentSenders.has(data.nonce) &&
-                (!documentOwner || documentOwner === event.source || !canClaim(documentOwner, frames.get(documentOwner))) &&
-                canClaim(event.source, data)) {
-                documentOwner = event.source;
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'document', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
-                post(event.source, 'owner', { target: data.nonce });
-                if (automatic && !stopped) grant(event.source, frames.get(event.source));
-            }
-            if (['document-finished', 'document-unrecognized'].includes(data.type) && automatic && !stopped && data.task === courseTask() &&
-                frames.get(event.source)?.nonce === data.nonce && !completedDocumentSenders.has(data.nonce)) {
-                const ids=Array.isArray(data.documentIds)?data.documentIds:[];
-                const ownedFiles=pageInventory()?.documents.filter(asset=>covers(asset,event.source,'document'))||[];
-                const skippedFiles=ownedFiles.filter(asset=>skippedAssets.has(asset.id));
-                if(skippedFiles.length&&ownedFiles.every(asset=>skippedAssets.has(asset.id)))return;
-                if(skippedFiles.some(asset=>asset.entry&&ids.includes(asset.entry.id))&&
-                    !ownedFiles.some(asset=>!skippedAssets.has(asset.id)&&asset.entry&&ids.includes(asset.entry.id)))return;
-                if (data.type === 'document-finished') {
-                    for (const asset of pageInventory()?.documents || []) {
-                        if (asset.root !== event.source && !descendant(asset.root, event.source) && !descendant(event.source, asset.root)) continue;
-                        if (asset.entry && (ids.includes(asset.entry.id) ||
-                            (asset.entry.inline && asset.entry.element.tagName === 'IFRAME' &&
-                                (asset.root === event.source || descendant(asset.root, event.source)))))
-                            completedFileAssets.add(asset.id);
-                    }
-                }
-                completedDocumentSenders.add(data.nonce);
-                documentOwner = null; pageReviewNeeded = true;
-                if (data.type === 'document-unrecognized') { completedDocumentSenders.delete(data.nonce); pause(`文献任务未完成：${data.reason || '无法识别预览'}`); }
-                else afterDocuments().catch(error => pause(error.message));
-            }
-            if (data.type === 'confirm-request' && automatic && !stopped && data.task === courseTask() &&
-                frames.get(event.source)?.nonce === data.nonce && frames.get(event.source)?.kind === 'check' &&
-                canClaim(event.source, frames.get(event.source)) && typeof data.requestId === 'string' && ['submit', 'redo'].includes(data.kind)) {
-                pendingConfirmations.set(data.requestId, { source: event.source, nonce: data.nonce, task: data.task, kind: data.kind, at: Date.now() });
-            }
-            if (data.type === 'confirm-cancel' && pendingConfirmations.get(data.requestId)?.source === event.source) pendingConfirmations.delete(data.requestId);
-            if (data.type === 'video-ready' && canClaimVideo(event.source, data) &&
-                !(data.ended && expectedCheckTask === courseTask()) && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'video', mediaKind: data.mediaKind === 'audio' ? 'audio' : 'video', mediaId: data.mediaId, ended: data.ended,
-                    currentTime:Number.isFinite(data.currentTime)?data.currentTime:null,duration:Number.isFinite(data.duration)?data.duration:null,seeking:data.seeking===true,
-                    running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
-                post(event.source, 'owner', { target: data.nonce });
-                // The original player owns same-origin videos; the agent is for inaccessible players.
-                if (automatic && !stopped && !parentHasVideo()) grant(event.source, frames.get(event.source));
-            }
-            if (data.type === 'video-ended' && automatic && !stopped && data.task === courseTask() && frames.get(event.source)?.nonce === data.nonce &&
-                frames.get(event.source)?.mediaId === data.mediaId && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
-                if(skippedAssets.size&&pageInventory()?.videos.some(asset=>skippedAssets.has(asset.id)&&covers(asset,event.source,'video')))return;
-                if(isTop)globalThis.XxtCourseHub?.mediaEnded();
-                completedMedia.add(`${data.nonce}/${data.mediaId}`);
-                expectedVideoTask = '';
-                if (!finishVideo()) window.app?._continueAfterVideo();
-            }
-            if (data.type === 'ready' && !completedSenders.has(data.nonce) && canClaim(event.source, data)) {
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'check', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() }); frameClaimAt = Date.now(); frameClaimTask = courseTask();
-                post(event.source, 'owner', { target: data.nonce });
-                if (automatic && !stopped) grant(event.source, frames.get(event.source));
-            }
-            if (data.type === 'start') { automatic = true; stopped = false; setTask(courseTask()); frames.set(event.source, { nonce: data.nonce }); grant(event.source, frames.get(event.source), true); }
-            if (data.type === 'stop') {
-                forceRate.releaseAll(); recoverySerial++; resumeAfterQuiet = false; pause(data.reason || '自动模式已停止。', false); }
-            if(data.type==='skip-check'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce){void recoverAutomatic(data.reason,false);}
-            if(data.type==='short-answer-deferred'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
-                frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&
-                ['save','skip','submit'].includes(data.detail?.mode)&&['saved','skipped','uncertain'].includes(data.detail?.state)&&
-                typeof data.reason==='string'&&data.reason.length<=3000&&Number.isInteger(data.detail?.total)&&data.detail.total>0&&data.detail.total<=XxtCodexCore.pageQuestionLimit&&
-                Array.isArray(data.detail?.essays)&&data.detail.essays.length<=data.detail.total){
-                try{deferOwnedCheck(event.source,data.reason,{mode:data.detail.mode,state:data.detail.state,total:data.detail.total,
-                    essays:data.detail.essays.filter(item=>Number.isInteger(item.number)&&item.number>0&&item.number<=data.detail.total).map(item=>({number:item.number,kind:String(item.kind).slice(0,40),id:String(item.id).slice(0,80)}))});}
-                catch(error){pause(error.message,false);}
-            }
-            if(data.type==='check-awaiting-review'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
-                frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&typeof data.fingerprint==='string'&&data.fingerprint.length<=200){
-                try{beforeClick();rememberAwaitingReview(event.source);notify('已提交，待批阅；最终成绩以老师批阅为准，继续本章其余任务。');}
-                catch(error){pause(error.message,false);}
-            }
-            if (data.type === 'pause') pause(data.reason || '自动模式已停止。', data.manual !== true);
-            if (data.type === 'finished' && automatic && data.task === courseTask() && frames.get(event.source)?.kind === 'check' &&
-                frames.get(event.source)?.nonce === data.nonce && !completedSenders.has(data.nonce)) {
-                completedSenders.add(data.nonce); pageReviewNeeded = true; advanceCourse(data.reason).catch(error => pause(error.message));
-            }
-            if(data.type==='ai-call-failed' && automatic && !stopped && !quietNow() && data.task===courseTask() &&
-                (frames.get(event.source)?.nonce===data.nonce || quizFrames.get(event.source)?.nonce===data.nonce))showApiFailure(data.wasAutomatic===true);
-            if (data.type === 'status' && automatic && !stopped && !quietNow() && data.task === courseTask() && !completedSenders.has(data.nonce) &&
-                !(data.value === '正在播放本节视频…' && hasVideoQuiz())) notify(data.value);
         } else if (!isTop && data.target === nonce && chooseCoordinator(event.source)) {
-            if (data.type === 'quiet-rest') { suspendForQuiet(); resumeAfterQuiet = data.resume; }
-            if (data.type === 'confirm-done' && submitRequest?.id === data.requestId && submitRequest.kind === data.kind && submitRequest.task === data.task && automatic && !stopped) submitRequest.confirmed = true;
-            if (data.type === 'grant' || data.type === 'grant-document') {
-                const newlyGranted = !parentManaged || task !== data.task || data.resume;
-                grantAt = Date.now(); parentManaged = true;
-                if (data.type === 'grant-document') grantedDocumentIds = Array.isArray(data.documentIds) && data.documentIds.every(id => typeof id === 'string') ? data.documentIds : null;
-                if (data.resume) { stopped = false; navigationRequested = false; if (data.type === 'grant-document') documentReportedTask = ''; }
-                if (!stopped) { setTask(data.task); automatic = true; if (newlyGranted) notify('检测页已接管，正在读取平台成绩或题目…'); }
+            handleCoordinator(event,data);
+        }
+    }
+    // The origin, hierarchy, verification and quiet-hours gates stay in handleMessage.
+    function handleQuizFrame(event, data) {
+        if (data.type === 'video-quiz-ready' && !skippedQuizWindows.has(event.source) && data.viewVisible !== false && visibleDescendant(pageWindow, event.source)) {
+            if (task && task !== courseTask()) return;
+            if (typeof data.quizSignature !== 'string' || retiredQuizForms.has(`${data.nonce}/${data.quizSignature}`)) return;
+            // Document access alone does not prove the parent scanner saw
+            // this dynamically mounted form. Delegate only a missing form;
+            // retain an existing child lease until it reports completion.
+            const detectedHere = Q.across(pageWindow).some(hit => hit.win === event.source);
+            if (quizFrames.has(event.source) || !detectedHere) {
+                const previous = quizFrames.get(event.source);
+                const newClaim = !previous || previous.nonce !== data.nonce || previous.task !== courseTask() || previous.signature !== data.quizSignature;
+                quizFrames.set(event.source, { nonce: data.nonce, task: courseTask(), at: Date.now(), signature: data.quizSignature });
+                post(event.source, 'owner', { target: data.nonce });
+                if (automatic && !stopped) post(event.source, 'grant-video-quiz', { target: data.nonce, task: courseTask(), resume: newClaim });
             }
-            if (data.type === 'grant-video') {
-                if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; if(data.resume)forceRate.releaseAll(true);
-                if (data.mediaId !== remoteMediaId) return;
-                if (data.resetVideoLines) videoLines?.reset();
-                remoteVideoTask = data.task; selectedPlaybackRate = remoteVideoRate = XxtCodexCore.normalizePlaybackRate(data.rate); parentManaged = true;
-                if (typeof data.muted === 'boolean') selectedMuted = data.muted;
-                if (data.resume) stopped = false;
-                if (!stopped) automatic = true;
+        }
+        if (data.type === 'video-quiz-finished' && data.task === courseTask() && quizFrames.get(event.source)?.nonce === data.nonce) {
+            quizFrames.delete(event.source);
+            if (automatic && !stopped && parentHasVideo()) {
+                if (window.app._getVideoEl()?.ended) window.app._continueAfterVideo(); else window.app.play();
             }
-            if (data.type === 'settle-video' && data.task === remoteVideoTask && data.mediaId === remoteMediaId &&
-                automatic && !stopped && !quietNow() && renderedInPage !== false && !Q.find(document)) {
-                const key = `${data.task}/${data.mediaId}`;
-                if (remoteSettlementRequests.has(key)) return;
-                const replay = P?.replayControl(remoteVideo);
-                if (replay) {
-                    remoteSettlementRequests.add(key); remoteSettlementMedia = remoteMediaId;
-                    replay.click();
+        }
+    }
+    function handleDocumentFrame(event, data) {
+        if (data.type === 'document-ready' && !F.find(document).length && !completedDocumentSenders.has(data.nonce) &&
+            (!documentOwner || documentOwner === event.source || !canClaim(documentOwner, frames.get(documentOwner))) &&
+            canClaim(event.source, data)) {
+            documentOwner = event.source;
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'document', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
+            post(event.source, 'owner', { target: data.nonce });
+            if (automatic && !stopped) grant(event.source, frames.get(event.source));
+        }
+        if (['document-finished', 'document-unrecognized'].includes(data.type) && automatic && !stopped && data.task === courseTask() &&
+            frames.get(event.source)?.nonce === data.nonce && !completedDocumentSenders.has(data.nonce)) {
+            const ids=Array.isArray(data.documentIds)?data.documentIds:[];
+            const ownedFiles=pageInventory()?.documents.filter(asset=>covers(asset,event.source,'document'))||[];
+            const skippedFiles=ownedFiles.filter(asset=>skippedAssets.has(asset.id));
+            if(skippedFiles.length&&ownedFiles.every(asset=>skippedAssets.has(asset.id)))return;
+            if(skippedFiles.some(asset=>asset.entry&&ids.includes(asset.entry.id))&&
+                !ownedFiles.some(asset=>!skippedAssets.has(asset.id)&&asset.entry&&ids.includes(asset.entry.id)))return;
+            if (data.type === 'document-finished') {
+                for (const asset of pageInventory()?.documents || []) {
+                    if (asset.root !== event.source && !descendant(asset.root, event.source) && !descendant(event.source, asset.root)) continue;
+                    if (asset.entry && (ids.includes(asset.entry.id) ||
+                        (asset.entry.inline && asset.entry.element.tagName === 'IFRAME' &&
+                            (asset.root === event.source || descendant(asset.root, event.source)))))
+                        completedFileAssets.add(asset.id);
                 }
             }
-            if (data.type === 'set-playback-rate' && (data.task === task || data.task === remoteVideoTask)) {
-                selectedPlaybackRate = XxtCodexCore.normalizePlaybackRate(data.rate); if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; forceRate.releaseAll(true); syncPlaybackRate();
-                const select = panel?.querySelector('[data-setting="playback-rate"]'); if (select) select.value = String(selectedPlaybackRate);
+            completedDocumentSenders.add(data.nonce);
+            documentOwner = null; pageReviewNeeded = true;
+            if (data.type === 'document-unrecognized') { completedDocumentSenders.delete(data.nonce); pause(`文献任务未完成：${data.reason || '无法识别预览'}`); }
+            else afterDocuments().catch(error => pause(error.message));
+        }
+    }
+    function handleConfirmationFrame(event, data) {
+        if (data.type === 'confirm-request' && automatic && !stopped && data.task === courseTask() &&
+            frames.get(event.source)?.nonce === data.nonce && frames.get(event.source)?.kind === 'check' &&
+            canClaim(event.source, frames.get(event.source)) && typeof data.requestId === 'string' && ['submit', 'redo'].includes(data.kind)) {
+            pendingConfirmations.set(data.requestId, { source: event.source, nonce: data.nonce, task: data.task, kind: data.kind, at: Date.now() });
+        }
+        if (data.type === 'confirm-cancel' && pendingConfirmations.get(data.requestId)?.source === event.source) pendingConfirmations.delete(data.requestId);
+    }
+    function handleVideoFrame(event, data) {
+        if (data.type === 'video-ready' && canClaimVideo(event.source, data) &&
+            !(data.ended && expectedCheckTask === courseTask()) && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'video', mediaKind: data.mediaKind === 'audio' ? 'audio' : 'video', mediaId: data.mediaId, ended: data.ended,
+                currentTime:Number.isFinite(data.currentTime)?data.currentTime:null,duration:Number.isFinite(data.duration)?data.duration:null,seeking:data.seeking===true,
+                running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
+            post(event.source, 'owner', { target: data.nonce });
+            // The original player owns same-origin videos; the agent is for inaccessible players.
+            if (automatic && !stopped && !parentHasVideo()) grant(event.source, frames.get(event.source));
+        }
+        if (data.type === 'video-ended' && automatic && !stopped && data.task === courseTask() && frames.get(event.source)?.nonce === data.nonce &&
+            frames.get(event.source)?.mediaId === data.mediaId && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
+            if(skippedAssets.size&&pageInventory()?.videos.some(asset=>skippedAssets.has(asset.id)&&covers(asset,event.source,'video')))return;
+            if(isTop)globalThis.XxtCourseHub?.mediaEnded();
+            completedMedia.add(`${data.nonce}/${data.mediaId}`);
+            expectedVideoTask = '';
+            if (!finishVideo()) window.app?._continueAfterVideo();
+        }
+    }
+    function handleStudyFrame(event, data) {
+        if (data.type === 'ready' && !completedSenders.has(data.nonce) && canClaim(event.source, data)) {
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'check', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() }); frameClaimAt = Date.now(); frameClaimTask = courseTask();
+            post(event.source, 'owner', { target: data.nonce });
+            if (automatic && !stopped) grant(event.source, frames.get(event.source));
+        }
+        if (data.type === 'start') { automatic = true; stopped = false; setTask(courseTask()); frames.set(event.source, { nonce: data.nonce }); grant(event.source, frames.get(event.source), true); }
+        if (data.type === 'stop') {
+            forceRate.releaseAll(); recoverySerial++; resumeAfterQuiet = false; pause(data.reason || '自动模式已停止。', false); }
+        if(data.type==='skip-check'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce){void recoverAutomatic(data.reason,false);}
+        if(data.type==='short-answer-deferred'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
+            frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&
+            ['save','skip','submit'].includes(data.detail?.mode)&&['saved','skipped','uncertain'].includes(data.detail?.state)&&
+            typeof data.reason==='string'&&data.reason.length<=3000&&Number.isInteger(data.detail?.total)&&data.detail.total>0&&data.detail.total<=XxtCodexCore.pageQuestionLimit&&
+            Array.isArray(data.detail?.essays)&&data.detail.essays.length<=data.detail.total){
+            try{deferOwnedCheck(event.source,data.reason,{mode:data.detail.mode,state:data.detail.state,total:data.detail.total,
+                essays:data.detail.essays.filter(item=>Number.isInteger(item.number)&&item.number>0&&item.number<=data.detail.total).map(item=>({number:item.number,kind:String(item.kind).slice(0,40),id:String(item.id).slice(0,80)}))});}
+            catch(error){pause(error.message,false);}
+        }
+        if(data.type==='check-awaiting-review'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
+            frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&typeof data.fingerprint==='string'&&data.fingerprint.length<=200){
+            try{beforeClick();rememberAwaitingReview(event.source);notify('已提交，待批阅；最终成绩以老师批阅为准，继续本章其余任务。');}
+            catch(error){pause(error.message,false);}
+        }
+        if (data.type === 'pause') pause(data.reason || '自动模式已停止。', data.manual !== true);
+        if (data.type === 'finished' && automatic && data.task === courseTask() && frames.get(event.source)?.kind === 'check' &&
+            frames.get(event.source)?.nonce === data.nonce && !completedSenders.has(data.nonce)) {
+            completedSenders.add(data.nonce); pageReviewNeeded = true; advanceCourse(data.reason).catch(error => pause(error.message));
+        }
+        if(data.type==='ai-call-failed' && automatic && !stopped && !quietNow() && data.task===courseTask() &&
+            (frames.get(event.source)?.nonce===data.nonce || quizFrames.get(event.source)?.nonce===data.nonce))showApiFailure(data.wasAutomatic===true);
+        if (data.type === 'status' && automatic && !stopped && !quietNow() && data.task === courseTask() && !completedSenders.has(data.nonce) &&
+            !(data.value === '正在播放本节视频…' && hasVideoQuiz())) notify(data.value);
+    }
+    function handleCoordinator(event, data) {
+        if (data.type === 'quiet-rest') { suspendForQuiet(); resumeAfterQuiet = data.resume; }
+        if (data.type === 'confirm-done' && submitRequest?.id === data.requestId && submitRequest.kind === data.kind && submitRequest.task === data.task && automatic && !stopped) submitRequest.confirmed = true;
+        if (data.type === 'grant' || data.type === 'grant-document') {
+            const newlyGranted = !parentManaged || task !== data.task || data.resume;
+            grantAt = Date.now(); parentManaged = true;
+            if (data.type === 'grant-document') grantedDocumentIds = Array.isArray(data.documentIds) && data.documentIds.every(id => typeof id === 'string') ? data.documentIds : null;
+            if (data.resume) { stopped = false; navigationRequested = false; if (data.type === 'grant-document') documentReportedTask = ''; }
+            if (!stopped) { setTask(data.task); automatic = true; if (newlyGranted) notify('检测页已接管，正在读取平台成绩或题目…'); }
+        }
+        if (data.type === 'grant-video') {
+            if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; if(data.resume)forceRate.releaseAll(true);
+            if (data.mediaId !== remoteMediaId) return;
+            if (data.resetVideoLines) videoLines?.reset();
+            remoteVideoTask = data.task; selectedPlaybackRate = remoteVideoRate = XxtCodexCore.normalizePlaybackRate(data.rate); parentManaged = true;
+            if (typeof data.muted === 'boolean') selectedMuted = data.muted;
+            if (data.resume) stopped = false;
+            if (!stopped) automatic = true;
+        }
+        if (data.type === 'settle-video' && data.task === remoteVideoTask && data.mediaId === remoteMediaId &&
+            automatic && !stopped && !quietNow() && renderedInPage !== false && !Q.find(document)) {
+            const key = `${data.task}/${data.mediaId}`;
+            if (remoteSettlementRequests.has(key)) return;
+            const replay = P?.replayControl(remoteVideo);
+            if (replay) {
+                remoteSettlementRequests.add(key); remoteSettlementMedia = remoteMediaId;
+                replay.click();
             }
-            if (data.type === 'set-muted' && typeof data.muted === 'boolean' && (data.task === task || data.task === remoteVideoTask)) {
-                selectedMuted = data.muted; syncMuted();
-                const input = panel?.querySelector('[data-setting="muted"]'); if (input) input.checked = selectedMuted;
+        }
+        if (data.type === 'set-playback-rate' && (data.task === task || data.task === remoteVideoTask)) {
+            selectedPlaybackRate = XxtCodexCore.normalizePlaybackRate(data.rate); if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; forceRate.releaseAll(true); syncPlaybackRate();
+            const select = panel?.querySelector('[data-setting="playback-rate"]'); if (select) select.value = String(selectedPlaybackRate);
+        }
+        if (data.type === 'set-muted' && typeof data.muted === 'boolean' && (data.task === task || data.task === remoteVideoTask)) {
+            selectedMuted = data.muted; syncMuted();
+            const input = panel?.querySelector('[data-setting="muted"]'); if (input) input.checked = selectedMuted;
+        }
+        if (data.type === 'grant-video-quiz') {
+            if (data.resume) {
+                if (videoQuizRun !== null) { epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); }
+                stopped = false;
             }
-            if (data.type === 'grant-video-quiz') {
-                if (data.resume) {
-                    if (videoQuizRun !== null) { epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); }
-                    stopped = false;
-                }
-                if (!stopped) { setTask(data.task); parentManaged = true; quizAuthorized = true; automatic = true; }
-            }
-            if (data.type === 'stop') {
-                cancelPreview();
-                resumeAfterQuiet = false;
-                closeDocument();
-                cancelConfirmation(); pendingConfirmations.clear();
-                automatic = false; stopped = true; epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); remoteVideo?.pause();
-                messageValue = '自动模式已停止。'; if (panel) panel.querySelector('pre').textContent = messageValue;
-            }
+            if (!stopped) { setTask(data.task); parentManaged = true; quizAuthorized = true; automatic = true; }
+        }
+        if (data.type === 'stop') {
+            cancelPreview();
+            resumeAfterQuiet = false;
+            closeDocument();
+            cancelConfirmation(); pendingConfirmations.clear();
+            automatic = false; stopped = true; epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); remoteVideo?.pause();
+            messageValue = '自动模式已停止。'; if (panel) panel.querySelector('pre').textContent = messageValue;
         }
     }
     globalThis.XxtCodexControl = {

@@ -43,7 +43,7 @@
     let epoch = 0, frameClaimAt = 0, frameClaimTask = '', grantAt = 0, unloaded = false, parentManaged = false, navigationContent = null;
     let coordinator = null, coordinatorDistance = Infinity, expectedCheckTask = '', expectedVideoTask = '', navigationRequested = false;
     let expectedDocumentTask = '', documentReportedTask = '', openedDocument = null, documentOwner = null, grantedDocumentIds = null;
-    let topicOwner = null, topicReportedTask = '';
+    let topicOwner = null;
     let discussionOwner = null;
     const skippedDiscussions = new Set();
     let pageReviewNeeded = false, pageSignature = '', pageChangedAt = 0, pageBlockedAt = 0;
@@ -256,7 +256,7 @@
     function setTask(value) {
         if (task === value) return;
         if(retryQueue?.current){const active=catalogSnapshot().find(x=>x.node.classList.contains('posCatalog_active'));if(active&&(active.index!==retryQueue.current.index||active.title!==retryQueue.current.title)){retryQueue=null;automatic=false;stopped=true;notify('检测到手动切章，已取消集中补做。');}}
-        topicOwner?.cancel(); topicOwner = null; topicReportedTask = '';
+        topicOwner?.cancel(); topicOwner = null;
         discussionOwner?.cancel(); skippedDiscussions.clear();
         pageReviewNeeded = false; pageSignature = ''; pageChangedAt = Date.now(); pageBlockedAt = 0;
         if (microCourseProgress.size) pageVideo?.pause();
@@ -694,7 +694,7 @@
         videoSettlements.clear();advancedMedia.clear();microCourseProgress.clear();
         skippedAssets.clear(); skippedMarkers.clear(); skippedQuizWindows.clear();awaitingReviewAssets.clear();awaitingReviewMarkers.clear();
         completedFileAssets.clear();
-        documentReportedTask = ''; topicReportedTask = ''; navigationRequested = false; videoFinishProbe = null;
+        documentReportedTask = ''; navigationRequested = false; videoFinishProbe = null;
         pageReviewNeeded = false; pageSignature = ''; pageChangedAt = Date.now(); pageBlockedAt = 0; pageVideo = null;
     }
     function syncCard() {
@@ -1706,7 +1706,7 @@
         const readingTask = `${task}${currentCard ? `/card:${currentCard}` : ''}${allEntries.length > 1 ? `/topic:${allEntries.indexOf(entries[0])}` : ''}`;
         if (await topicOwner.step(entries[0], readingTask)) {
             topicDone.add(entries[0].element); topicOwner.cancel(); topicOwner = null;
-            topicReportedTask = task; pageReviewNeeded = true;
+            pageReviewNeeded = true;
             await continueKnowledge('专题目录每项已前台停留90秒');
         }
         return true;
@@ -2526,167 +2526,188 @@
 
         if (coursePage() && event.source !== pageWindow && descendant(pageWindow, event.source)) {
             if (quietNow() && !['stop', 'pause', 'ready', 'video-ready', 'document-ready'].includes(data.type)) return;
-            if (data.type === 'video-quiz-ready' && !skippedQuizWindows.has(event.source) && data.viewVisible !== false && visibleDescendant(pageWindow, event.source)) {
-                if (task && task !== courseTask()) return;
-                if (typeof data.quizSignature !== 'string' || retiredQuizForms.has(`${data.nonce}/${data.quizSignature}`)) return;
-                // Document access alone does not prove the parent scanner saw
-                // this dynamically mounted form. Delegate only a missing form;
-                // retain an existing child lease until it reports completion.
-                const detectedHere = Q.across(pageWindow).some(hit => hit.win === event.source);
-                if (quizFrames.has(event.source) || !detectedHere) {
-                    const previous = quizFrames.get(event.source);
-                    const newClaim = !previous || previous.nonce !== data.nonce || previous.task !== courseTask() || previous.signature !== data.quizSignature;
-                    quizFrames.set(event.source, { nonce: data.nonce, task: courseTask(), at: Date.now(), signature: data.quizSignature });
-                    post(event.source, 'owner', { target: data.nonce });
-                    if (automatic && !stopped) post(event.source, 'grant-video-quiz', { target: data.nonce, task: courseTask(), resume: newClaim });
-                }
+            switch (data.type) {
+                case 'video-quiz-ready': case 'video-quiz-finished': return handleQuizFrame(event,data);
+                case 'document-ready': case 'document-finished': case 'document-unrecognized': return handleDocumentFrame(event,data);
+                case 'confirm-request': case 'confirm-cancel': return handleConfirmationFrame(event,data);
+                case 'video-ready': case 'video-ended': return handleVideoFrame(event,data);
+                default: return handleStudyFrame(event,data);
             }
-            if (data.type === 'video-quiz-finished' && data.task === courseTask() && quizFrames.get(event.source)?.nonce === data.nonce) {
-                quizFrames.delete(event.source);
-                if (automatic && !stopped && parentHasVideo()) {
-                    if (window.app._getVideoEl()?.ended) window.app._continueAfterVideo(); else window.app.play();
-                }
-            }
-            if (data.type === 'document-ready' && !F.find(document).length && !completedDocumentSenders.has(data.nonce) &&
-                (!documentOwner || documentOwner === event.source || !canClaim(documentOwner, frames.get(documentOwner))) &&
-                canClaim(event.source, data)) {
-                documentOwner = event.source;
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'document', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
-                post(event.source, 'owner', { target: data.nonce });
-                if (automatic && !stopped) grant(event.source, frames.get(event.source));
-            }
-            if (['document-finished', 'document-unrecognized'].includes(data.type) && automatic && !stopped && data.task === courseTask() &&
-                frames.get(event.source)?.nonce === data.nonce && !completedDocumentSenders.has(data.nonce)) {
-                const ids=Array.isArray(data.documentIds)?data.documentIds:[];
-                const ownedFiles=pageInventory()?.documents.filter(asset=>covers(asset,event.source,'document'))||[];
-                const skippedFiles=ownedFiles.filter(asset=>skippedAssets.has(asset.id));
-                if(skippedFiles.length&&ownedFiles.every(asset=>skippedAssets.has(asset.id)))return;
-                if(skippedFiles.some(asset=>asset.entry&&ids.includes(asset.entry.id))&&
-                    !ownedFiles.some(asset=>!skippedAssets.has(asset.id)&&asset.entry&&ids.includes(asset.entry.id)))return;
-                if (data.type === 'document-finished') {
-                    for (const asset of pageInventory()?.documents || []) {
-                        if (asset.root !== event.source && !descendant(asset.root, event.source) && !descendant(event.source, asset.root)) continue;
-                        if (asset.entry && (ids.includes(asset.entry.id) ||
-                            (asset.entry.inline && asset.entry.element.tagName === 'IFRAME' &&
-                                (asset.root === event.source || descendant(asset.root, event.source)))))
-                            completedFileAssets.add(asset.id);
-                    }
-                }
-                completedDocumentSenders.add(data.nonce);
-                documentOwner = null; pageReviewNeeded = true;
-                if (data.type === 'document-unrecognized') { completedDocumentSenders.delete(data.nonce); pause(`文献任务未完成：${data.reason || '无法识别预览'}`); }
-                else afterDocuments().catch(error => pause(error.message));
-            }
-            if (data.type === 'confirm-request' && automatic && !stopped && data.task === courseTask() &&
-                frames.get(event.source)?.nonce === data.nonce && frames.get(event.source)?.kind === 'check' &&
-                canClaim(event.source, frames.get(event.source)) && typeof data.requestId === 'string' && ['submit', 'redo'].includes(data.kind)) {
-                pendingConfirmations.set(data.requestId, { source: event.source, nonce: data.nonce, task: data.task, kind: data.kind, at: Date.now() });
-            }
-            if (data.type === 'confirm-cancel' && pendingConfirmations.get(data.requestId)?.source === event.source) pendingConfirmations.delete(data.requestId);
-            if (data.type === 'video-ready' && canClaimVideo(event.source, data) &&
-                !(data.ended && expectedCheckTask === courseTask()) && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'video', mediaKind: data.mediaKind === 'audio' ? 'audio' : 'video', mediaId: data.mediaId, ended: data.ended,
-                    currentTime:Number.isFinite(data.currentTime)?data.currentTime:null,duration:Number.isFinite(data.duration)?data.duration:null,seeking:data.seeking===true,
-                    running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
-                post(event.source, 'owner', { target: data.nonce });
-                // The original player owns same-origin videos; the agent is for inaccessible players.
-                if (automatic && !stopped && !parentHasVideo()) grant(event.source, frames.get(event.source));
-            }
-            if (data.type === 'video-ended' && automatic && !stopped && data.task === courseTask() && frames.get(event.source)?.nonce === data.nonce &&
-                frames.get(event.source)?.mediaId === data.mediaId && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
-                if(skippedAssets.size&&pageInventory()?.videos.some(asset=>skippedAssets.has(asset.id)&&covers(asset,event.source,'video')))return;
-                if(isTop)globalThis.XxtCourseHub?.mediaEnded();
-                completedMedia.add(`${data.nonce}/${data.mediaId}`);
-                expectedVideoTask = '';
-                if (!finishVideo()) window.app?._continueAfterVideo();
-            }
-            if (data.type === 'ready' && !completedSenders.has(data.nonce) && canClaim(event.source, data)) {
-                const previous = frames.get(event.source);
-                frames.set(event.source, { nonce: data.nonce, kind: 'check', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() }); frameClaimAt = Date.now(); frameClaimTask = courseTask();
-                post(event.source, 'owner', { target: data.nonce });
-                if (automatic && !stopped) grant(event.source, frames.get(event.source));
-            }
-            if (data.type === 'start') { automatic = true; stopped = false; setTask(courseTask()); frames.set(event.source, { nonce: data.nonce }); grant(event.source, frames.get(event.source), true); }
-            if (data.type === 'stop') {
-                forceRate.releaseAll(); recoverySerial++; resumeAfterQuiet = false; pause(data.reason || '自动模式已停止。', false); }
-            if(data.type==='skip-check'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce){void recoverAutomatic(data.reason,false);}
-            if(data.type==='short-answer-deferred'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
-                frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&
-                ['save','skip','submit'].includes(data.detail?.mode)&&['saved','skipped','uncertain'].includes(data.detail?.state)&&
-                typeof data.reason==='string'&&data.reason.length<=3000&&Number.isInteger(data.detail?.total)&&data.detail.total>0&&data.detail.total<=XxtCodexCore.pageQuestionLimit&&
-                Array.isArray(data.detail?.essays)&&data.detail.essays.length<=data.detail.total){
-                try{deferOwnedCheck(event.source,data.reason,{mode:data.detail.mode,state:data.detail.state,total:data.detail.total,
-                    essays:data.detail.essays.filter(item=>Number.isInteger(item.number)&&item.number>0&&item.number<=data.detail.total).map(item=>({number:item.number,kind:String(item.kind).slice(0,40),id:String(item.id).slice(0,80)}))});}
-                catch(error){pause(error.message,false);}
-            }
-            if(data.type==='check-awaiting-review'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
-                frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&typeof data.fingerprint==='string'&&data.fingerprint.length<=200){
-                try{beforeClick();rememberAwaitingReview(event.source);notify('已提交，待批阅；最终成绩以老师批阅为准，继续本章其余任务。');}
-                catch(error){pause(error.message,false);}
-            }
-            if (data.type === 'pause') pause(data.reason || '自动模式已停止。', data.manual !== true);
-            if (data.type === 'finished' && automatic && data.task === courseTask() && frames.get(event.source)?.kind === 'check' &&
-                frames.get(event.source)?.nonce === data.nonce && !completedSenders.has(data.nonce)) {
-                completedSenders.add(data.nonce); pageReviewNeeded = true; advanceCourse(data.reason).catch(error => pause(error.message));
-            }
-            if(data.type==='ai-call-failed' && automatic && !stopped && !quietNow() && data.task===courseTask() &&
-                (frames.get(event.source)?.nonce===data.nonce || quizFrames.get(event.source)?.nonce===data.nonce))showApiFailure(data.wasAutomatic===true);
-            if (data.type === 'status' && automatic && !stopped && !quietNow() && data.task === courseTask() && !completedSenders.has(data.nonce) &&
-                !(data.value === '正在播放本节视频…' && hasVideoQuiz())) notify(data.value);
         } else if (!isTop && data.target === nonce && chooseCoordinator(event.source)) {
-            if (data.type === 'quiet-rest') { suspendForQuiet(); resumeAfterQuiet = data.resume; }
-            if (data.type === 'confirm-done' && submitRequest?.id === data.requestId && submitRequest.kind === data.kind && submitRequest.task === data.task && automatic && !stopped) submitRequest.confirmed = true;
-            if (data.type === 'grant' || data.type === 'grant-document') {
-                const newlyGranted = !parentManaged || task !== data.task || data.resume;
-                grantAt = Date.now(); parentManaged = true;
-                if (data.type === 'grant-document') grantedDocumentIds = Array.isArray(data.documentIds) && data.documentIds.every(id => typeof id === 'string') ? data.documentIds : null;
-                if (data.resume) { stopped = false; navigationRequested = false; if (data.type === 'grant-document') documentReportedTask = ''; }
-                if (!stopped) { setTask(data.task); automatic = true; if (newlyGranted) notify('检测页已接管，正在读取平台成绩或题目…'); }
+            handleCoordinator(event,data);
+        }
+    }
+    // The origin, hierarchy, verification and quiet-hours gates stay in handleMessage.
+    function handleQuizFrame(event, data) {
+        if (data.type === 'video-quiz-ready' && !skippedQuizWindows.has(event.source) && data.viewVisible !== false && visibleDescendant(pageWindow, event.source)) {
+            if (task && task !== courseTask()) return;
+            if (typeof data.quizSignature !== 'string' || retiredQuizForms.has(`${data.nonce}/${data.quizSignature}`)) return;
+            // Document access alone does not prove the parent scanner saw
+            // this dynamically mounted form. Delegate only a missing form;
+            // retain an existing child lease until it reports completion.
+            const detectedHere = Q.across(pageWindow).some(hit => hit.win === event.source);
+            if (quizFrames.has(event.source) || !detectedHere) {
+                const previous = quizFrames.get(event.source);
+                const newClaim = !previous || previous.nonce !== data.nonce || previous.task !== courseTask() || previous.signature !== data.quizSignature;
+                quizFrames.set(event.source, { nonce: data.nonce, task: courseTask(), at: Date.now(), signature: data.quizSignature });
+                post(event.source, 'owner', { target: data.nonce });
+                if (automatic && !stopped) post(event.source, 'grant-video-quiz', { target: data.nonce, task: courseTask(), resume: newClaim });
             }
-            if (data.type === 'grant-video') {
-                if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; if(data.resume)forceRate.releaseAll(true);
-                if (data.mediaId !== remoteMediaId) return;
-                if (data.resetVideoLines) videoLines?.reset();
-                remoteVideoTask = data.task; selectedPlaybackRate = remoteVideoRate = XxtCodexCore.normalizePlaybackRate(data.rate); parentManaged = true;
-                if (typeof data.muted === 'boolean') selectedMuted = data.muted;
-                if (data.resume) stopped = false;
-                if (!stopped) automatic = true;
+        }
+        if (data.type === 'video-quiz-finished' && data.task === courseTask() && quizFrames.get(event.source)?.nonce === data.nonce) {
+            quizFrames.delete(event.source);
+            if (automatic && !stopped && parentHasVideo()) {
+                if (window.app._getVideoEl()?.ended) window.app._continueAfterVideo(); else window.app.play();
             }
-            if (data.type === 'settle-video' && data.task === remoteVideoTask && data.mediaId === remoteMediaId &&
-                automatic && !stopped && !quietNow() && renderedInPage !== false && !Q.find(document)) {
-                const key = `${data.task}/${data.mediaId}`;
-                if (remoteSettlementRequests.has(key)) return;
-                const replay = P?.replayControl(remoteVideo);
-                if (replay) {
-                    remoteSettlementRequests.add(key); remoteSettlementMedia = remoteMediaId;
-                    replay.click();
+        }
+    }
+    function handleDocumentFrame(event, data) {
+        if (data.type === 'document-ready' && !F.find(document).length && !completedDocumentSenders.has(data.nonce) &&
+            (!documentOwner || documentOwner === event.source || !canClaim(documentOwner, frames.get(documentOwner))) &&
+            canClaim(event.source, data)) {
+            documentOwner = event.source;
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'document', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
+            post(event.source, 'owner', { target: data.nonce });
+            if (automatic && !stopped) grant(event.source, frames.get(event.source));
+        }
+        if (['document-finished', 'document-unrecognized'].includes(data.type) && automatic && !stopped && data.task === courseTask() &&
+            frames.get(event.source)?.nonce === data.nonce && !completedDocumentSenders.has(data.nonce)) {
+            const ids=Array.isArray(data.documentIds)?data.documentIds:[];
+            const ownedFiles=pageInventory()?.documents.filter(asset=>covers(asset,event.source,'document'))||[];
+            const skippedFiles=ownedFiles.filter(asset=>skippedAssets.has(asset.id));
+            if(skippedFiles.length&&ownedFiles.every(asset=>skippedAssets.has(asset.id)))return;
+            if(skippedFiles.some(asset=>asset.entry&&ids.includes(asset.entry.id))&&
+                !ownedFiles.some(asset=>!skippedAssets.has(asset.id)&&asset.entry&&ids.includes(asset.entry.id)))return;
+            if (data.type === 'document-finished') {
+                for (const asset of pageInventory()?.documents || []) {
+                    if (asset.root !== event.source && !descendant(asset.root, event.source) && !descendant(event.source, asset.root)) continue;
+                    if (asset.entry && (ids.includes(asset.entry.id) ||
+                        (asset.entry.inline && asset.entry.element.tagName === 'IFRAME' &&
+                            (asset.root === event.source || descendant(asset.root, event.source)))))
+                        completedFileAssets.add(asset.id);
                 }
             }
-            if (data.type === 'set-playback-rate' && (data.task === task || data.task === remoteVideoTask)) {
-                selectedPlaybackRate = XxtCodexCore.normalizePlaybackRate(data.rate); if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; forceRate.releaseAll(true); syncPlaybackRate();
-                const select = panel?.querySelector('[data-setting="playback-rate"]'); if (select) select.value = String(selectedPlaybackRate);
+            completedDocumentSenders.add(data.nonce);
+            documentOwner = null; pageReviewNeeded = true;
+            if (data.type === 'document-unrecognized') { completedDocumentSenders.delete(data.nonce); pause(`文献任务未完成：${data.reason || '无法识别预览'}`); }
+            else afterDocuments().catch(error => pause(error.message));
+        }
+    }
+    function handleConfirmationFrame(event, data) {
+        if (data.type === 'confirm-request' && automatic && !stopped && data.task === courseTask() &&
+            frames.get(event.source)?.nonce === data.nonce && frames.get(event.source)?.kind === 'check' &&
+            canClaim(event.source, frames.get(event.source)) && typeof data.requestId === 'string' && ['submit', 'redo'].includes(data.kind)) {
+            pendingConfirmations.set(data.requestId, { source: event.source, nonce: data.nonce, task: data.task, kind: data.kind, at: Date.now() });
+        }
+        if (data.type === 'confirm-cancel' && pendingConfirmations.get(data.requestId)?.source === event.source) pendingConfirmations.delete(data.requestId);
+    }
+    function handleVideoFrame(event, data) {
+        if (data.type === 'video-ready' && canClaimVideo(event.source, data) &&
+            !(data.ended && expectedCheckTask === courseTask()) && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'video', mediaKind: data.mediaKind === 'audio' ? 'audio' : 'video', mediaId: data.mediaId, ended: data.ended,
+                currentTime:Number.isFinite(data.currentTime)?data.currentTime:null,duration:Number.isFinite(data.duration)?data.duration:null,seeking:data.seeking===true,
+                running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() });
+            post(event.source, 'owner', { target: data.nonce });
+            // The original player owns same-origin videos; the agent is for inaccessible players.
+            if (automatic && !stopped && !parentHasVideo()) grant(event.source, frames.get(event.source));
+        }
+        if (data.type === 'video-ended' && automatic && !stopped && data.task === courseTask() && frames.get(event.source)?.nonce === data.nonce &&
+            frames.get(event.source)?.mediaId === data.mediaId && !completedMedia.has(`${data.nonce}/${data.mediaId}`)) {
+            if(skippedAssets.size&&pageInventory()?.videos.some(asset=>skippedAssets.has(asset.id)&&covers(asset,event.source,'video')))return;
+            if(isTop)globalThis.XxtCourseHub?.mediaEnded();
+            completedMedia.add(`${data.nonce}/${data.mediaId}`);
+            expectedVideoTask = '';
+            if (!finishVideo()) window.app?._continueAfterVideo();
+        }
+    }
+    function handleStudyFrame(event, data) {
+        if (data.type === 'ready' && !completedSenders.has(data.nonce) && canClaim(event.source, data)) {
+            const previous = frames.get(event.source);
+            frames.set(event.source, { nonce: data.nonce, kind: 'check', running: previous?.nonce === data.nonce && previous?.running, viewVisible: data.viewVisible, seenAt: Date.now() }); frameClaimAt = Date.now(); frameClaimTask = courseTask();
+            post(event.source, 'owner', { target: data.nonce });
+            if (automatic && !stopped) grant(event.source, frames.get(event.source));
+        }
+        if (data.type === 'start') { automatic = true; stopped = false; setTask(courseTask()); frames.set(event.source, { nonce: data.nonce }); grant(event.source, frames.get(event.source), true); }
+        if (data.type === 'stop') {
+            forceRate.releaseAll(); recoverySerial++; resumeAfterQuiet = false; pause(data.reason || '自动模式已停止。', false); }
+        if(data.type==='skip-check'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce){void recoverAutomatic(data.reason,false);}
+        if(data.type==='short-answer-deferred'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
+            frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&
+            ['save','skip','submit'].includes(data.detail?.mode)&&['saved','skipped','uncertain'].includes(data.detail?.state)&&
+            typeof data.reason==='string'&&data.reason.length<=3000&&Number.isInteger(data.detail?.total)&&data.detail.total>0&&data.detail.total<=XxtCodexCore.pageQuestionLimit&&
+            Array.isArray(data.detail?.essays)&&data.detail.essays.length<=data.detail.total){
+            try{deferOwnedCheck(event.source,data.reason,{mode:data.detail.mode,state:data.detail.state,total:data.detail.total,
+                essays:data.detail.essays.filter(item=>Number.isInteger(item.number)&&item.number>0&&item.number<=data.detail.total).map(item=>({number:item.number,kind:String(item.kind).slice(0,40),id:String(item.id).slice(0,80)}))});}
+            catch(error){pause(error.message,false);}
+        }
+        if(data.type==='check-awaiting-review'&&automatic&&!stopped&&data.task===courseTask()&&frames.get(event.source)?.nonce===data.nonce&&
+            frames.get(event.source)?.kind==='check'&&canClaim(event.source,frames.get(event.source))&&typeof data.fingerprint==='string'&&data.fingerprint.length<=200){
+            try{beforeClick();rememberAwaitingReview(event.source);notify('已提交，待批阅；最终成绩以老师批阅为准，继续本章其余任务。');}
+            catch(error){pause(error.message,false);}
+        }
+        if (data.type === 'pause') pause(data.reason || '自动模式已停止。', data.manual !== true);
+        if (data.type === 'finished' && automatic && data.task === courseTask() && frames.get(event.source)?.kind === 'check' &&
+            frames.get(event.source)?.nonce === data.nonce && !completedSenders.has(data.nonce)) {
+            completedSenders.add(data.nonce); pageReviewNeeded = true; advanceCourse(data.reason).catch(error => pause(error.message));
+        }
+        if(data.type==='ai-call-failed' && automatic && !stopped && !quietNow() && data.task===courseTask() &&
+            (frames.get(event.source)?.nonce===data.nonce || quizFrames.get(event.source)?.nonce===data.nonce))showApiFailure(data.wasAutomatic===true);
+        if (data.type === 'status' && automatic && !stopped && !quietNow() && data.task === courseTask() && !completedSenders.has(data.nonce) &&
+            !(data.value === '正在播放本节视频…' && hasVideoQuiz())) notify(data.value);
+    }
+    function handleCoordinator(event, data) {
+        if (data.type === 'quiet-rest') { suspendForQuiet(); resumeAfterQuiet = data.resume; }
+        if (data.type === 'confirm-done' && submitRequest?.id === data.requestId && submitRequest.kind === data.kind && submitRequest.task === data.task && automatic && !stopped) submitRequest.confirmed = true;
+        if (data.type === 'grant' || data.type === 'grant-document') {
+            const newlyGranted = !parentManaged || task !== data.task || data.resume;
+            grantAt = Date.now(); parentManaged = true;
+            if (data.type === 'grant-document') grantedDocumentIds = Array.isArray(data.documentIds) && data.documentIds.every(id => typeof id === 'string') ? data.documentIds : null;
+            if (data.resume) { stopped = false; navigationRequested = false; if (data.type === 'grant-document') documentReportedTask = ''; }
+            if (!stopped) { setTask(data.task); automatic = true; if (newlyGranted) notify('检测页已接管，正在读取平台成绩或题目…'); }
+        }
+        if (data.type === 'grant-video') {
+            if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; if(data.resume)forceRate.releaseAll(true);
+            if (data.mediaId !== remoteMediaId) return;
+            if (data.resetVideoLines) videoLines?.reset();
+            remoteVideoTask = data.task; selectedPlaybackRate = remoteVideoRate = XxtCodexCore.normalizePlaybackRate(data.rate); parentManaged = true;
+            if (typeof data.muted === 'boolean') selectedMuted = data.muted;
+            if (data.resume) stopped = false;
+            if (!stopped) automatic = true;
+        }
+        if (data.type === 'settle-video' && data.task === remoteVideoTask && data.mediaId === remoteMediaId &&
+            automatic && !stopped && !quietNow() && renderedInPage !== false && !Q.find(document)) {
+            const key = `${data.task}/${data.mediaId}`;
+            if (remoteSettlementRequests.has(key)) return;
+            const replay = P?.replayControl(remoteVideo);
+            if (replay) {
+                remoteSettlementRequests.add(key); remoteSettlementMedia = remoteMediaId;
+                replay.click();
             }
-            if (data.type === 'set-muted' && typeof data.muted === 'boolean' && (data.task === task || data.task === remoteVideoTask)) {
-                selectedMuted = data.muted; syncMuted();
-                const input = panel?.querySelector('[data-setting="muted"]'); if (input) input.checked = selectedMuted;
+        }
+        if (data.type === 'set-playback-rate' && (data.task === task || data.task === remoteVideoTask)) {
+            selectedPlaybackRate = XxtCodexCore.normalizePlaybackRate(data.rate); if(typeof data.forceRate==='boolean')selectedForceRate=data.forceRate; forceRate.releaseAll(true); syncPlaybackRate();
+            const select = panel?.querySelector('[data-setting="playback-rate"]'); if (select) select.value = String(selectedPlaybackRate);
+        }
+        if (data.type === 'set-muted' && typeof data.muted === 'boolean' && (data.task === task || data.task === remoteVideoTask)) {
+            selectedMuted = data.muted; syncMuted();
+            const input = panel?.querySelector('[data-setting="muted"]'); if (input) input.checked = selectedMuted;
+        }
+        if (data.type === 'grant-video-quiz') {
+            if (data.resume) {
+                if (videoQuizRun !== null) { epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); }
+                stopped = false;
             }
-            if (data.type === 'grant-video-quiz') {
-                if (data.resume) {
-                    if (videoQuizRun !== null) { epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); }
-                    stopped = false;
-                }
-                if (!stopped) { setTask(data.task); parentManaged = true; quizAuthorized = true; automatic = true; }
-            }
-            if (data.type === 'stop') {
-                cancelPreview();
-                resumeAfterQuiet = false;
-                closeDocument();
-                cancelConfirmation(); pendingConfirmations.clear();
-                automatic = false; stopped = true; epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); remoteVideo?.pause();
-                messageValue = '自动模式已停止。'; if (panel) panel.querySelector('pre').textContent = messageValue;
-            }
+            if (!stopped) { setTask(data.task); parentManaged = true; quizAuthorized = true; automatic = true; }
+        }
+        if (data.type === 'stop') {
+            cancelPreview();
+            resumeAfterQuiet = false;
+            closeDocument();
+            cancelConfirmation(); pendingConfirmations.clear();
+            automatic = false; stopped = true; epoch++; inFlight?.abort(); XxtAi.cancelImageTest(); remoteVideo?.pause();
+            messageValue = '自动模式已停止。'; if (panel) panel.querySelector('pre').textContent = messageValue;
         }
     }
     globalThis.XxtCodexControl = {

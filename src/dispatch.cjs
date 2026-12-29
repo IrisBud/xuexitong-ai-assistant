@@ -7,9 +7,11 @@
         const maximum = payload.homework === true ? core.homeworkQuestionLimit : core.pageQuestionLimit;
         if (questions.length > maximum) throw new Error(`单页最多处理${maximum}题，请缩小范围`);
         if (size !== undefined && (!Number.isInteger(size) || size < 1 || size > 20)) throw new Error('每批题数必须为1–20');
+        const imageIndex = new Map();
+        payload.imageQuestionIds?.forEach((id,i)=>{ if(!imageIndex.has(id)) imageIndex.set(id,i); });
         for (let i = 0; i < questions.length; i++) {
             const q = questions[i], vision = !routing || needsVision(q), key = !routing ? 'legacy' : vision ? 'vision' : 'text';
-            const own = payload.imageQuestionIds ? (payload.imageQuestionIds.includes(q.id) ? [payload.images[payload.imageQuestionIds.indexOf(q.id)]] : []) :
+            const own = payload.imageQuestionIds ? (imageIndex.has(q.id) ? [payload.images[imageIndex.get(q.id)]] : []) :
                 (payload.images?.length === questions.length ? [payload.images[i]] : payload.images || []);
             const assets = vision ? own.filter(Boolean) : [];
             if (routing && vision && !assets.length) throw new Error('图片题缺少完整截图，未发送不完整题目');
@@ -48,8 +50,9 @@
         const check = () => { if (cancelled) throw new Error('已停止本次 AI 调用'); };
         const promise = (async () => {
             const skipped=(payload.questions||[]).filter(q=>needsVision(q)&&!vision?.key).map(q=>({id:q.id,reason:'未配置图片接口，已跳过图片题'}));
-            const accepted=(payload.questions||[]).filter(q=>!skipped.some(x=>x.id===q.id));
-            const parts = batches({...payload,questions:accepted}, { routing:true }), answers = [];
+            const skippedIds=new Set(skipped.map(x=>x.id));
+            const accepted=(payload.questions||[]).filter(q=>!skippedIds.has(q.id));
+            const parts = batches({...payload,questions:accepted}, { routing:true }), answers = new Map();
             for (let i = 0; i < parts.length; i++) {
                 check(); const part = parts[i];
                 const config = part.kind === 'text' ? { ...base, vision: false } : { ...vision, vision: true };
@@ -61,10 +64,13 @@
                     const invalid=core.answerLanguageMismatches(part.questions,result.answers);
                     if(invalid.length)throw Error(`题目 ${invalid.join('、')} 应用英文作答，纠正一次后仍返回明显中文；本轮未填写或提交，请检查模型答案`);
                 }
-                answers.push(...result.answers);
+                for (const answer of result.answers) {
+                    if (answers.has(answer.id)) throw Error('模型返回了重复或未知题目');
+                    answers.set(answer.id,answer);
+                }
             }
             check();
-            return { answers: accepted.map(q => answers.find(a => a.id === q.id)),skipped };
+            return { answers: accepted.map(q => answers.get(q.id)),skipped };
         })();
         return { promise, abort() { cancelled = true; active?.abort(); } };
     }

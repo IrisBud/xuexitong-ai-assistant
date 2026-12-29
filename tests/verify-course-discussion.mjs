@@ -48,7 +48,7 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
         'const raw=options.data; const ids=[...new Set(raw.match(/post-\\d+/g)||[])];'+
         'const isReflection=raw.includes("写一段学习收获"); const decision={action:"answer",answer:"认真学习",reason:"四字合成回复",suitableMax:20,requirement:"无"};'+
         'const answers=(ids.length?ids:["discussion"]).map(id=>({id,choices:[],readable:true,confidence:1,explanation:"fixture",texts:[JSON.stringify(ids.length?'+
-        '{title:isReflection?"合成学习收获":"合成问题 "+id+"？",body:"这里写课程讨论的背景和具体学习做法。"}:decision)]}));'+
+        '{title:isReflection?"合成学习收获 "+id:"合成问题 "+id+"？",body:"这里写课程讨论的背景和具体学习做法。"+id}:decision)]}));'+
         'const timer=setTimeout(()=>{__fixtureRecord("models",{ids,isReflection,bodyOnly:raw.includes("只有课程正文")});'+
         'options.onload({status:200,responseText:JSON.stringify({choices:[{message:{content:JSON.stringify({answers})}}]})});},50);'+
         'return{abort(){clearTimeout(timer);options.onabort?.();}};};</script>';
@@ -64,8 +64,8 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
         if(u.pathname==='/course'){
             body='<iframe title="课程讨论" src="'+site+'/course/topic/topicList?'+scope+'" style="width:100%;height:96vh;border:0"></iframe>';
         }else if(u.pathname==='/course/topic/topicList'){
-            const newRows=Array.from({length:20},(_,i)=>row(46+i)).join('');
-            body='<main id="centerMain"><div class="dataCon"><ul class="dataBody">'+
+            const newRows=Array.from({length:70},(_,i)=>row(46+i)).join('');
+            body='<a class="createTopic" onclick="document.querySelector(&quot;.editContainer&quot;).hidden=false">打开</a><main id="centerMain"><div class="dataCon"><ul class="dataBody">'+
                 [row(1),row(2,'','只有课程正文'),row(3,'详情已有本人回复'),...Array.from({length:42},(_,i)=>row(4+i))].join('')+
                 '</ul><div class="loadMore"><p class="loadText">点击加载更多</p></div></div></main>'+
                 '<ul class="myoprate"><li><a class="myReply" href="/course/topic/board1/myReply?courseId=course1">我回复的</a></li><li><a class="myTopic" href="/course/topic/board1/myTopic?courseId=course1">我发布的</a></li></ul>'+
@@ -73,20 +73,21 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
                 '<div id="ueditorContainer"><div class="edui-editor-iframeholder"><iframe src="/editor.html"></iframe></div></div>'+
                 '<div class="edit_btn"><div class="jb_btn jb_btn_92_disable">发布</div></div></div></div>'+
                 '<script>const list=document.querySelector(".dataBody"),more=document.querySelector(".loadMore");'+
-                'more.onclick=()=>{__fixtureRecord("more");list.insertAdjacentHTML("beforeend",'+JSON.stringify(newRows)+')};'+
+                'more.onclick=()=>{__fixtureRecord("more");more.classList.add("loadEnd");list.insertAdjacentHTML("beforeend",'+JSON.stringify(newRows)+')};'+
                 'list.onclick=event=>{const a=event.target.closest("a.topicli_link");if(!a)return;event.preventDefault();'+
                 'window.open("/course/topic/v3/bbs/board1/topic"+a.dataset.n+"/replysList?courseId=course1&classId=class1&cpi=person1","_blank")};'+
                 'const input=document.querySelector(".edit_title input"),ed=document.querySelector("#ueditorContainer iframe"),pub=document.querySelector(".edit_btn .jb_btn");'+
                 'const sync=()=>pub.className="jb_btn "+(input.value.trim()&&ed.contentDocument.body.textContent.trim()?"jb_btn_92":"jb_btn_92_disable");'+
                 'input.oninput=sync;ed.addEventListener("load",()=>ed.contentDocument.body.addEventListener("input",sync));'+
-                'let sequence=100;pub.onclick=()=>{if(!pub.classList.contains("jb_btn_92"))return;'+
+                'let sequence=1000;pub.onclick=()=>{if(!pub.classList.contains("jb_btn_92"))return;'+
                 'const publishedTitle=input.value;__fixtureRecord("publish",{title:publishedTitle,body:ed.contentDocument.body.textContent});'+
                 (uncertain?'return;':'const r=document.createElement("li");r.id="topicId_"+(++sequence);r.className="dataBody_topic";'+
                 'const t=document.createElement("div");t.className="topicli_title";t.textContent=publishedTitle;r.append(t);list.prepend(r);'+
-                'input.value="";ed.contentDocument.body.textContent="";sync();')+
+                'input.value="";ed.contentDocument.body.textContent="";sync();document.querySelector(".editContainer").hidden=true;')+
                 '};</script>';
         }else if(u.pathname.endsWith('/myReply')){
             body='<main class="subPageMain"><ul class="dataBody"><li class="dataBody_topic"><a class="topicli_link"><div class="topicli_preTopic"><span>合成作者：</span>合成话题 1</div></a></li></ul><div class="loadMore loadEnd">点击加载更多</div></main>';
+            body=body.replace(/<li.*?<\/li>/,li=>'<script>setTimeout(()=>document.querySelector("ul").innerHTML='+JSON.stringify(li)+',600)</script>').replace('loadMore loadEnd','loading');
         }else if(u.pathname.endsWith('/myTopic')){
             body='<main class="subPageMain"><ul class="dataBody"></ul></main>';
             if(seeded)body+='<script>setTimeout(()=>document.querySelector("ul").innerHTML='+JSON.stringify(row(99,name==='legacy-delayed'?'旧话题的完整标题？':'旧话题的完整...'))+',600)</script>';
@@ -127,6 +128,7 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
                 assert(await panel.getByRole('button',{name:'解除发布限制'}).isDisabled());
                 await panel.getByText(/已在「我发布的」核实/).click();
                 await panel.getByRole('button',{name:'解除发布限制'}).click();
+                await panel.getByText(/已按你的确认解除限制/).waitFor();
             }
             assert(await publish.isEnabled());
             assert.equal(calls.publish.length+calls.models.length+calls.external,0);
@@ -134,7 +136,7 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
             await publish.click();
             await panel.getByText('已确认发布 1 条。',{exact:true}).waitFor();
             assert.equal(calls.publish.length,1);
-            assert.equal(calls.publish[0].title,'合成学习收获');
+            assert.equal(calls.publish[0].title,'合成学习收获 post-1');
             assert.equal(calls.external,0);
             results.push({name,passed:true,nativePublishClicks:1});
             console.log('Course discussion PASS',name);return;
@@ -145,6 +147,39 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
         assert.equal(await panel.locator('ul li').count(),50);
         assert.equal(await panel.locator('ul li').filter({hasText:'合成话题 1已回复'}).getByRole('checkbox').isDisabled(),true);
         await page.screenshot({path:resolve(out,name+'-list.png')});
+        if (!uncertain) {
+            const first=panel.getByRole('checkbox',{name:'只有课程正文',exact:true});
+            await first.check();
+            await frame.locator('ul.dataBody').first().evaluate(list=>{
+                window.likes=[];
+                window.Discuss={addOrCancelPraise(id){window.likes.push(id);document.querySelector('#topicId_'+id+' .like').classList.add('active')}};
+                for(const id of [1,2,51,52]){
+                    const box=document.createElement('div');
+                    box.className='topic_interactive';
+                    box.innerHTML='<div class="like" onclick="Discuss.addOrCancelPraise('+id+',0)"><i class="likeIcon"></i><span>0</span></div>';
+                    if(id===51)box.firstChild.classList.add('active');
+                    list.querySelector('#topicId_'+id).append(box);
+                }
+            });
+            await panel.getByText('再读 50 条',{exact:true}).click();
+            await panel.getByText(/已收录 100 条话题，已核对/).waitFor();
+            assert.equal(await panel.locator('ul li').count(),100);
+            await panel.getByText('再读 50 条',{exact:true}).click();
+            await panel.getByText(/已收录 115 条话题，已核对/).waitFor();
+            assert.equal(await panel.locator('ul li').count(),115);
+            assert(await first.isChecked());
+            assert(await panel.getByText('再读 50 条',{exact:true}).isHidden());
+            const old=panel.getByRole('checkbox',{name:'合成话题 1',exact:true});
+            const liked=panel.getByRole('checkbox',{name:'合成话题 51',exact:true});
+            await old.check();await liked.check();
+            await panel.getByText('点赞选中话题',{exact:true}).click();
+            await panel.getByText(/页面显示已点赞 2 条，跳过 1 条/).waitFor();
+            assert.deepEqual(await frame.locator('body').evaluate(()=>window.likes),[1,2]);
+            await panel.getByText('点赞选中话题',{exact:true}).click();
+            await panel.getByText(/页面显示已点赞 0 条，跳过 3 条/).waitFor();
+            assert.deepEqual(await frame.locator('body').evaluate(()=>window.likes),[1,2]);
+            await liked.uncheck();await old.uncheck();
+        }
         await panel.getByText('回复设置（与章节讨论题共用）',{exact:true}).click();
         assert.equal(await panel.locator('[data-setting="discussion-words"]').inputValue(),'4');
         if(!uncertain){
@@ -170,10 +205,10 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
             await panel.getByText('已确认发布 2 条。',{exact:true}).waitFor();
             assert.equal(calls.publish.length,2);
             await panel.getByLabel('发布内容').selectOption('reflection');
-            assert.equal(await panel.getByRole('spinbutton',{name:'发布数量'}).isVisible(),false);
+            await panel.getByRole('spinbutton',{name:'发布数量'}).fill('3');
             await panel.getByRole('button',{name:'发布话题',exact:true}).click();
-            await panel.getByText('已确认发布 1 条。',{exact:true}).waitFor();
-            assert.equal(calls.publish.at(-1).title,'合成学习收获');
+            await panel.getByText('已确认发布 3 条。',{exact:true}).waitFor();
+            assert.equal(new Set(calls.publish.map(p=>p.title)).size,5);
             assert(calls.models.some(model=>model.isReflection));
         }
         const bounds=await panel.boundingBox();

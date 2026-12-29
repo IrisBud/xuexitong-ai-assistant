@@ -184,5 +184,16 @@ try{
   await scenario('rich-blanks-handwritten-draft-is-preserved',{rich:true,slotDraft:true},async p=>{await p.locator('[data-action=start]').click();await p.waitForFunction(()=>document.querySelector('.xxt-status-card pre').textContent.includes('已有作答'));assert.equal(await p.evaluate(()=>UE.instants.slot2.body.textContent),'人工填答');assert.deepEqual(await p.evaluate(()=>__slotWrites),[]);});
   await scenario('rich-blanks-sync-failure-stops-later-slots',{rich:true,slotFail:true},async(p,c)=>{await c('作答后','save').click();await p.locator('[data-action=start]').click();await p.waitForFunction(()=>document.querySelector('.xxt-status-card pre').textContent.includes('第 2 空'));assert.deepEqual(await p.evaluate(()=>__slotWrites),[1,2]);assert.equal(await p.evaluate(()=>__counts.save+__counts.submit),0);});
  }
+ await scenario('missing-before-submit',{},async(p,c)=>{
+  await c('主观题','ai').click();await c('作答后','submit').click();
+  await p.evaluate(()=>document.querySelector('#submitFocus .completeBtn').classList.add('disabled'));
+  const start=p.locator('[data-action=start]'), status=p.locator('[data-xxt-codex-panel] pre');
+  await start.click();
+  await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('按钮缺失'));
+  assert.equal(await p.evaluate(()=>__counts.submit),0);
+  await p.evaluate(()=>document.querySelector('#submitFocus .completeBtn').classList.remove('disabled'));
+  await start.click();await p.waitForFunction(()=>document.querySelector('[data-xxt-codex-panel] pre').textContent.includes('提交成功'));
+  assert.equal(await p.evaluate(()=>__counts.submit),1);
+ });
  await writeFile(resolve(out,'runtime-observations.json'),JSON.stringify({scope:'Final dist userscript in synthetic course/model/UEditor/handlers; uses user DOM shape and real browser capture/events. No live homework, paid model, save/submit or grades.',observations},null,2));console.log(JSON.stringify({passed:observations.length,observations}));
 }finally{await browser.close();}

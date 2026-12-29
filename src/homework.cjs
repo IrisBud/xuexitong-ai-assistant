@@ -23,12 +23,22 @@
         }
         return null;
     }
+    // A duplicate is ambiguous even when both answers have the same value.
+    function byId(answers) {
+        const index=new Map();
+        for(const a of answers) index.set(a.id,index.has(a.id)?null:a);
+        return index;
+    }
+    function reliable(a) {
+        return a && a.readable!==false && (a.confidence===undefined || a.confidence>=0.8);
+    }
     function compare(questions, current, fresh) {
+        const before=byId(current),after=byId(fresh);
         const result={same:[],different:[],unavailable:[],details:[]};
         for(const q of questions){
-            const left=current.filter(a=>a.id===q.id),right=fresh.filter(a=>a.id===q.id);
-            const a=left.length===1?answerValue(q,left[0],{readBack:true}):null;
-            const b=right.length===1&&right[0].readable!==false&&(right[0].confidence===undefined||right[0].confidence>=0.8)?answerValue(q,right[0]):null;
+            const a=answerValue(q,before.get(q.id),{readBack:true});
+            const answer=after.get(q.id);
+            const b=reliable(answer)?answerValue(q,answer):null;
             const state=!a||!b?'unavailable':JSON.stringify(a)===JSON.stringify(b)?'same':'different';
             result[state].push(q.id);result.details.push({id:q.id,number:q.number||q.id,state,current:a,fresh:b});
         }
@@ -47,7 +57,17 @@
             const page=scan(),settings=fingerprint(policy),identity=page.identity,signature=fingerprint(page.questions),answers=fingerprint(adapter.read(page));
             if(operation==='answer'&&submissionStates.has(identity))throw Error('此作业已发起过提交，请先人工确认平台状态；本轮不重复填写或提交。');
             const token=++serial,controller=new AbortController();active=controller;changed(true);
-            const guard=()=>{if(controller.signal.aborted||serial!==token)throw Error('操作已停止，旧答案不会写入。');adapter.assertCurrent?.();const now=scan();if(now.identity!==identity||fingerprint(now.questions)!==signature)throw Error('作业或题目已变化，已取消本次操作。');if(adapter.policy&&fingerprint(normalize(adapter.policy()))!==settings)throw Error('作业设置已变化，已取消本次操作。');};
+            const checkState=()=>{
+                if(controller.signal.aborted||serial!==token)throw Error('操作已停止，旧答案不会写入。');
+                adapter.assertCurrent?.();
+                if(adapter.policy&&fingerprint(normalize(adapter.policy()))!==settings)throw Error('作业设置已变化，已取消本次操作。');
+            };
+            const guard=()=>{
+                checkState();
+                const now=scan();
+                if(now.identity!==identity||fingerprint(now.questions)!==signature)throw Error('作业或题目已变化，已取消本次操作。');
+                adapter.checkBindings?.(page,now);
+            };
             try{
                 guard();
                 const skipped=page.questions.filter(q=>q.type==='essay'&&policy.subjective==='skip');
@@ -63,20 +83,24 @@
                 // absent from the question payload so they cannot anchor the model.
                 const response=await ask({questions,signal:controller.signal,independent:true,operation});
                 guard();
-                if(fingerprint(adapter.read(page))!==answers)throw Error('作答内容在请求期间变化，已保留现有内容，请重新操作。');
+                const current=adapter.read(page);
+                if(fingerprint(current)!==answers)throw Error('作答内容在请求期间变化，已保留现有内容，请重新操作。');
                 const fresh=response.answers;
                 if(!Array.isArray(fresh))throw Error('AI没有返回有效答案。');
-                const report=compare(questions,adapter.read(page),fresh);
                 if(operation==='preview')return{questions,answers:fresh,skipped:skipped.map(q=>q.id)};
                 if(operation==='review'){
+                    const report=compare(questions,current,fresh);
                     const result={round:++round,...report,skipped:skipped.map(q=>q.id)};
                     notify(`第${round}轮复查：一致${report.same.length}题，不一致${report.different.length}题，无法比较${report.unavailable.length}题。`);
                     return result;
                 }
-                const invalidCode=questions.find(q=>q.answerFormat==='code'&&fresh.some(a=>a.id===q.id&&!answerValue(q,a)));
-                if(invalidCode)throw Error('第 '+invalidCode.number+' 题未返回符合题目语言的源代码，请先预览并复核。');
-                if(questions.some(q=>fresh.filter(a=>a.id===q.id).length!==1||fresh.find(a=>a.id===q.id)?.readable===false||(fresh.find(a=>a.id===q.id)?.confidence!==undefined&&fresh.find(a=>a.id===q.id).confidence<0.8)||!answerValue(q,fresh.find(a=>a.id===q.id))))throw Error('部分题目没有可用答案或置信度不足，本次不写入、不保存、不提交。');
-                guard();await adapter.apply(page,fresh,guard);guard();
+                const indexed=byId(fresh);
+                for(const q of questions){
+                    const answer=indexed.get(q.id), value=answerValue(q,answer);
+                    if(q.answerFormat==='code'&&!value)throw Error('第 '+q.number+' 题未返回符合题目语言的源代码，请先预览并复核。');
+                    if(!reliable(answer)||!value)throw Error('部分题目没有可用答案或置信度不足，本次不写入、不保存、不提交。');
+                }
+                guard();await adapter.apply(page,fresh,guard,checkState);guard();
                 const written=compare(questions,adapter.read(page),fresh);
                 if(written.different.length||written.unavailable.length)throw Error('填写结果未通过读取核对，未执行保存或提交。');
                 if(policy.after!=='none'){
@@ -84,10 +108,11 @@
                     if(!adapter.finish)throw Error('按钮行为尚未适配，已填写；请自行检查后处理。');
                     // A real adapter must distinguish clicked/unknown from an
                     // observed new success signal. Never retry an uncertain submit.
-                    if(policy.after==='submit')submissionStates.set(identity,'pending');
-                    const outcome=await adapter.finish(policy.after,{page,guard,signal:controller.signal});
+                    const onSubmit=()=>submissionStates.set(identity,'pending');
+                    const outcome=await adapter.finish(policy.after,{page,guard,signal:controller.signal,onSubmit});
+                    // Adapters returning an unknown result also imply a possible click.
+                    if(policy.after==='submit')submissionStates.set(identity,outcome?.state==='confirmed'?'confirmed':'pending');
                     if(outcome?.state!=='confirmed')throw Error('收尾操作结果未确认，请人工检查；脚本不会自动重复提交。');
-                    if(policy.after==='submit')submissionStates.set(identity,'confirmed');
                 }
                 notify(policy.after==='none'?'已填写可处理题目；未执行额外保存或提交。':policy.after==='save'?'已观察到暂时保存成功。':'已观察到作业提交成功；成绩需以平台显示为准。');
                 return {filled:questions.map(q=>q.id),skipped:skipped.map(q=>q.id),after:policy.after};
