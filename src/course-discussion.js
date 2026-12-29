@@ -328,7 +328,33 @@
         const reply = button(actionBar,'回复选中话题',() => start('reply',runReplies));
         const stop = button(headerActions,'停止',() => cancel('已停止，已确认的回复和发表记录保留'));
         const publish = button(writeOptions,'发布话题',() => start('publish',runPublish));
-        const reconcile = button(writeOptions,'核对待确认发布',() => start('read',checkPublish));
+        const reconcile = button(writeOptions,'核对待确认发布',() => start('verify',checkPublish));
+        const manual = add(composer,'div');
+        const titleHint = add(manual,'p');
+        titleHint.style.overflowWrap = 'anywhere';
+        const label = add(manual,'label');
+        const checked = add(label,'input');
+        checked.type = 'checkbox';
+        label.append('已在「我发布的」核实这条话题');
+        const release = button(add(manual,'div','','xxt-course-discussion-actions'),'解除发布限制',() => {
+            const record = reviewing;
+            if (checked.checked && record) start('verify',job => {
+                guard(job);
+                if (clearPending(record)) notify('已按你的确认解除限制。需要发布新话题时，请点击「发布话题」。');
+            });
+        });
+        checked.onchange = () => { release.disabled = !checked.checked || !!operation; };
+        let reviewing;
+        function samePending(record) {
+            const current = statusFor('pending-publish');
+            return !!current && !!record && current.title === record.title && current.at === record.at;
+        }
+        function clearPending(record) {
+            if (!samePending(record)) { notify('待核对的话题已变化，请重新核对。'); return false; }
+            mark('pending-publish','');
+            reviewing = null;
+            return true;
+        }
         const syncTheme = () => root.XxtAssistantTheme.syncSurface(panel);
 
         function rowState(row) {
@@ -343,6 +369,10 @@
             publish.disabled = !!operation || !!statusFor('pending-publish');
             reconcile.hidden = !statusFor('pending-publish');
             reconcile.disabled = !!operation;
+            if (operation || !samePending(reviewing)) { reviewing = null; checked.checked = false; }
+            manual.hidden = !reviewing;
+            release.disabled = !checked.checked || !reviewing;
+            titleHint.textContent = reviewing ? '上次话题：'+reviewing.title : '';
             stop.hidden = !operation;
             totals.textContent = '已收录 '+rows.length+' / '+limit+' 条 · 已选 '+selected.size+' 条' +
                 (rows.length && !historyChecked ? ' · 历史回复待核对' : '');
@@ -386,7 +416,7 @@
             const job = { kind };
             try {
                 operation = job; render(); guard(job);
-                if (kind !== 'read' && !GM_getValue('xxt-ai-enabled',!!root.XxtAi.load().key)) throw Error('请先在主面板接入 AI');
+                if (kind !== 'read' && kind !== 'verify' && !GM_getValue('xxt-ai-enabled',!!root.XxtAi.load().key)) throw Error('请先在主面板接入 AI');
                 const run = async lock => {
                     if (!lock) throw Error('同一课程的讨论操作已在另一个页面运行');
                     await task(job);
@@ -477,12 +507,16 @@
         async function checkPublish(job) {
             const pending = statusFor('pending-publish');
             if (!pending?.title) return;
-            const result = await withHistory(doc,scope,'myTopic',() => guard(job), async history =>
-                [...history.querySelectorAll('.subPageMain ul.dataBody .topicli_title')].some(node => readTitle(node) === pending.title));
+            notify('正在核对「我发布的」…');
+            const result = await withHistory(doc,scope,'myTopic',() => guard(job), history =>
+                waitFor(() => [...history.querySelectorAll('.subPageMain ul.dataBody .topicli_title')]
+                    .some(node => readTitle(node) === tidy(pending.title)),() => guard(job),6500));
+            guard(job);
             if (result) {
-                mark('pending-publish',''); notify('已在「我发布的」找到待核对话题。');
-            } else {
-                notify('平台列表尚未确认上次发布。请打开「我发布的」核对。');
+                if (clearPending(pending)) notify('已在「我发布的」找到待核对话题。');
+            } else if (samePending(pending)) {
+                reviewing = pending;
+                notify('平台列表尚未确认上次发布。请打开「我发布的」核对，找到后可在下方手动确认。');
             }
         }
         const onTheme = () => syncTheme();

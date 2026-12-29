@@ -6,7 +6,7 @@ import {chromium} from './browser-runtime.mjs';
 const root=resolve(import.meta.dirname,'..');
 const out=resolve(root,'output/playwright/course-discussion');
 await mkdir(out,{recursive:true});
-const bundle=await readFile(resolve(root,'dist/xuexitong-ai-assistant.user.js'),'utf8');
+const bundle=await readFile(resolve(root,process.env.XXT_DISCUSSION_BUNDLE||'dist/xuexitong-ai-assistant.user.js'),'utf8');
 const browser=await chromium.launch({headless:true});
 const site='https://groupweb.chaoxing.com';
 const scope='bbsid=board1&courseid=course1&clazzid=class1&cpi=person1';
@@ -18,6 +18,9 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
     const store={'xxt-quiet-enabled':false,'xxt-ui-preference':skin,'xxt-ai-enabled':true,
         'xxt-discussion-settings':{mode:'ai',length:'custom',precision:'strict',words:4},
         'xxt-ai-config':{provider:'custom',protocol:'chat',baseUrl:'https://model.synthetic.invalid/v1',model:'fixture',key:'fixture-only'}};
+    const seeded=name.startsWith('legacy-');
+    const key='xxt:course-discussion/'+site+'/board1/course1/class1/person1:pending-publish';
+    if(seeded) store[key]={title:'旧话题的完整标题？',at:123};
     const calls={more:0,reply:[],publish:[],models:[],external:0};
     await context.exposeBinding('__fixtureStore',async(_source,key,value)=>{
         store[key]=value;
@@ -86,6 +89,7 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
             body='<main class="subPageMain"><ul class="dataBody"><li class="dataBody_topic"><a class="topicli_link"><div class="topicli_preTopic"><span>合成作者：</span>合成话题 1</div></a></li></ul><div class="loadMore loadEnd">点击加载更多</div></main>';
         }else if(u.pathname.endsWith('/myTopic')){
             body='<main class="subPageMain"><ul class="dataBody"></ul></main>';
+            if(seeded)body+='<script>setTimeout(()=>document.querySelector("ul").innerHTML='+JSON.stringify(row(99,name==='legacy-delayed'?'旧话题的完整标题？':'旧话题的完整...'))+',600)</script>';
         }else if(u.pathname.endsWith('/replysList')){
             const id=Number(u.pathname.split('/').at(-2).replace('topic',''));
             const own='<div class="topicDetail_replyItem"><div class="topicDetail_info"><div class="operate_con"><a class="popEditBnt">编辑</a><a class="popDeleBnt">删除</a></div></div></div>';
@@ -110,6 +114,31 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
         const panel=frame.locator('#xxt-course-discussion');
         await panel.getByRole('button',{name:'展开',exact:true}).click();
         assert.equal(await panel.getAttribute('data-skin'),skin);
+        if(seeded){
+            await panel.getByText('新建话题',{exact:true}).click();
+            const publish=panel.getByRole('button',{name:'发布话题',exact:true});
+            assert(await publish.isDisabled());
+            await panel.getByRole('button',{name:'核对待确认发布'}).click();
+            if(name==='legacy-delayed'){
+                await panel.getByText(/已在「我发布的」找到/).waitFor({timeout:10000});
+            }else{
+                await panel.getByText(/平台列表尚未确认/).waitFor({timeout:10000});
+                assert(await publish.isDisabled());
+                assert(await panel.getByRole('button',{name:'解除发布限制'}).isDisabled());
+                await panel.getByText(/已在「我发布的」核实/).click();
+                await panel.getByRole('button',{name:'解除发布限制'}).click();
+            }
+            assert(await publish.isEnabled());
+            assert.equal(calls.publish.length+calls.models.length+calls.external,0);
+            await panel.getByLabel('发布内容').selectOption('reflection');
+            await publish.click();
+            await panel.getByText('已确认发布 1 条。',{exact:true}).waitFor();
+            assert.equal(calls.publish.length,1);
+            assert.equal(calls.publish[0].title,'合成学习收获');
+            assert.equal(calls.external,0);
+            results.push({name,passed:true,nativePublishClicks:1});
+            console.log('Course discussion PASS',name);return;
+        }
         await panel.getByRole('button',{name:'读取话题',exact:true}).click();
         await panel.getByText('已收录 50 条话题，已核对平台回复历史。',{exact:true}).waitFor();
         assert.equal(calls.more,1);
@@ -158,6 +187,8 @@ async function scenario({name,width=1300,height=900,skin='ridge',uncertain=false
 }
 
 try {
+    await scenario({name:'legacy-delayed'});
+    await scenario({name:'legacy-manual'});
     await scenario({name:'desktop'});
     await scenario({name:'narrow-uncertain',width:390,height:740,skin:'nailoong',uncertain:true});
     await writeFile(resolve(out,'results.json'),JSON.stringify({scope:'Synthetic pages and models only',results},null,2)+'\n');

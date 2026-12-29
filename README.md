@@ -4,7 +4,7 @@
 
 > **目前脚本最新版本为 1.8.22，请已安装脚本的用户尽快更新。** 旧版若无法检查更新，请从 [GitHub 最新发行](https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest) 覆盖原脚本并保留设置。安装后刷新学习页。
 
-作业单页支持最多 512 题。章节测验可识别选项列表中的图片，超星旧版 HTTP 图片地址会优先使用 HTTPS 读取。
+讨论区上次发布仍待确认时，可在「新建话题」中核对。若列表未能自动匹配，请先到「我发布的」确认，再手动解除限制。作业单页支持最多 512 题。章节测验可识别选项列表中的图片，超星旧版 HTTP 图片地址会优先使用 HTTPS 读取。
 
 用着顺手，欢迎点个 [Star⭐](https://github.com/IrisBud/xuexitong-ai-assistant/stargazers)~ 也可以 [![支持作者](docs/support-badge.svg)](docs/SUPPORT.md)
 
