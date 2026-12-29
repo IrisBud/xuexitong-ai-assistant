@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.23
+// @version      1.8.24
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.23","date":"2026-12-29","channel":"stable","summary":"[课程讨论]修复上次话题已发布却无法继续发帖的问题","changes":["在课程侧栏的「讨论」里，如果上次话题已经发布，「发布话题」却仍是灰色，请点「核对待确认发布」。助手会等「我发布的」列表加载，再核对完整标题。","如果仍未匹配，请打开「我发布的」核对标题和内容。确认已发布后，回到「新建话题」，勾选确认并点击「解除发布限制」。这一步不会重发旧话题，也不会自动发布新话题。"]};
+globalThis.XxtRelease = {"version":"1.8.24","date":"2026-12-30","channel":"stable","summary":"[课程讨论]续读话题、点赞和批量发布","changes":["在课程侧栏「讨论」中，读满 50 条后可点「再读 50 条」，之前的勾选会保留。勾选话题后可点「点赞选中话题」，已回复的话题也能点赞。","展开「新建话题」，课程问题和学习收获都能填写发布数量。多篇收获会从不同角度生成，确认上一条发布成功后再发下一条。","修复回复历史加载较慢时漏标「已回复」的问题。","作业提交按钮暂时不可用时，恢复后可重新点击开始。大份作业填写时减少了重复检查。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -5873,7 +5873,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-29', release = '1.8.23';
+    const verifiedAt = '2026-12-30', release = '1.8.24';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/models/gpt-6.3-astra','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6.3-astra','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },
