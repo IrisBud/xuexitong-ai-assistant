@@ -74,3 +74,11 @@ test('Argon default thinking and newly verified hosted Flash IDs use correct req
     for(const id of ['deepseek-v4-1-flash-261017','deepseek-v4-1-flash-economy-261017'])assert.equal(build('doubao',id,'max').reasoning_effort,'max');
     assert(C.model('gemini','gemini-3.1-flash-lite'));assert(!C.model('gemini','gemini-3.7-flash'));
 });
+
+test('Kimi direct and Ark use distinct model IDs and options',()=>{
+    for (const level of ['low','medium','high','xhigh','max'])
+        assert.equal(build('kimi','kimi-k3.2-flash',level).reasoning_effort,level);
+    for (const id of ['doubao-seed-2-2-turbo-261215','coze-2-2-turbo-261215'])
+        assert.deepEqual(build('doubao',id,'disabled').thinking,{type:'disabled'});
+    assert.equal(build('doubao','kimi-k3-2-flash-261221').reasoning_effort,undefined);
+});

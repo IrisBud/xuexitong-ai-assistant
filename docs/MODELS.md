@@ -1,3 +1,20 @@
+# 2026-12-29 · 1.8.23 正式版模型目录复核
+
+复查 51 个官方入口，保留原有 ID 和手动输入，新增四项，共 88 项。未逐个实调。
+
+| 服务商 | 核查记录 |
+| --- | --- |
+| OpenAI | 核对 Astra 目录、推理档位及弃用列表。 [目录](https://developers.openai.com/api/docs/models) · [更新](https://developers.openai.com/api/docs/changelog) · [下线](https://developers.openai.com/api/docs/deprecations) · [推理](https://developers.openai.com/api/docs/guides/reasoning) |
+| Claude | 核对 5.6 系列、effort 和更新公告。 [目录](https://platform.claude.com/docs/en/models/overview) · [弃用](https://platform.claude.com/docs/en/about-claude/model-deprecations) · [Effort](https://platform.claude.com/docs/en/build-with-claude/effort) |
+| Gemini | 核对 Helium 和思考档位，保留 Argon 迁移提示。 [目录](https://ai.google.dev/gemini-api/docs/models) · [更新](https://aistudio.google.com/docs/changelog) · [弃用](https://aistudio.google.com/docs/deprecations) · [思考](https://ai.google.dev/gemini-api/docs/thinking) |
+| DeepSeek | 核对 Flash、V4 Pro 和思考模式。 [目录](https://api-docs.deepseek.com/api/list-models/) · [更新](https://api-docs.deepseek.com/updates/) · [思考](https://api-docs.deepseek.com/guides/thinking_mode/) |
+| 小米 MiMo | 复查 V2.6、退役公告及英文接口页。 [目录](https://mimo.mi.com/docs/zh-CN/quick-start/summary/model) · [更新](https://mimo.mi.com/docs/en-US/updates/model) · [下线](https://mimo.mi.com/docs/zh-CN/updates/deprecate) · [Chat API](https://mimo.mi.com/docs/en-US/api/chat/openai-api-post) |
+| Kimi | 新增 kimi-k3.2-flash，始终思考，支持 low、medium、high、xhigh、max。K2.6 开关枚举本次未完整复核。 [目录及迁移](https://platform.kimi.com/docs/models) · [思考](https://platform.kimi.com/docs/guide/use-thinking-models) · [推理强度](https://platform.kimi.com/docs/guide/use-reasoning-effort) |
+| 智谱 | 核对 GLM-5.4 和思考开关，未完整核实下线清单。 [国内目录](https://docs.bigmodel.cn/cn/guide/models) · [国内思考](https://docs.bigmodel.cn/cn/guide/capabilities/thinking) · [国际目录](https://docs.z.ai/guides/llm/glm-5.3) |
+| 百炼 | 核对上架和下线记录，部分思考参数未逐项确认。 [目录](https://help.aliyun.com/zh/model-studio/models) · [上架](https://help.aliyun.com/zh/model-studio/newly-released-models) · [下线](https://help.aliyun.com/zh/model-studio/model-depreciation) · [思考](https://help.aliyun.com/zh/model-studio/deep-thinking/) |
+| 火山方舟 | 按上架公告加入 Kimi K3.2 Flash（保留默认推理参数）、Seed 2.2 Turbo 和 Coze 2.2 Turbo（开放思考开关）。未验证账号权限及托管端全部图片能力。 [目录](https://docs.volcengine.com/docs/ark/model-list?lang=zh) · [更新](https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh) · [思考](https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh) |
+| 硅基流动 | 公告称 2027-01-08 起两项 Pro 请求转至标准版，当前保留并提示。 [更新及下线](https://docs.siliconflow.cn/docs/release-notes/overview) · [Chat API](https://docs.siliconflow.cn/docs/api/chat-completions-post) |
+
 # 2026-12-29 · 1.8.22 正式版模型目录复核
 
 复查十家服务商的 52 个官方入口，保留 84 个对话型号及手动输入。未使用付费账号逐一调用。
