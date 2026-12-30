@@ -75,9 +75,24 @@
             const kind = text(el.querySelector('.newZy_TItle'));
             let type = kind.includes('多选题') ? 'multiple' : kind.includes('判断题') ? 'boolean' : kind.includes('单选题') ? 'single' : kind.includes('填空题') ? 'blank' : /简答题|论述题/.test(kind) ? 'essay' : 'unsupported';
             let fields = [...el.querySelectorAll('textarea,input[type="text"],input:not([type])')].filter(enabled);
+            // Some chapter papers label a single UEditor with a course-specific question type.
+            const area = unique([...el.querySelectorAll('.Zy_ulTk')]);
+            const item = area && unique([...area.querySelectorAll(':scope > li')]);
+            const field = item && unique([...item.querySelectorAll('textarea')]);
+            const frame = item && unique([...item.querySelectorAll('iframe')]);
+            const singleEditor = (type==='unsupported'||type==='essay') &&
+                !/选择|判断|填空|连线|排序|配对|匹配|拖拽|阅读理解|完形|编程|听力|上传/.test(kind) &&
+                field?.id && field.name && frame?.id &&
+                !el.querySelector('.TiMu,.Zy_ulTop,.blankItemDiv,select,input:not([type="hidden"])') &&
+                el.querySelectorAll('textarea,iframe').length===2 &&
+                (frame.closest('.edui-editor-iframeholder') || /^ueditor_/i.test(frame.id) ||
+                 (item.querySelector(':scope > span + br') && field.parentElement===item));
             const richEssay = /简答题|论述题|其它|其他/.test(kind) && el.querySelector('.Zy_ulTk .edui-editor-iframeholder iframe');
             let essayLike = type==='essay'||!!richEssay, essayMapped=false;
-            if(richEssay){
+            if(singleEditor){
+                richFields.set(field,{frame,item,kind:'essay'});
+                fields=[field];type='essay';essayMapped=true;essayLike=true;
+            }else if(richEssay){
                 const inputs=[...el.querySelectorAll('.Zy_ulTk textarea[id^="answer"]')],frames=[...el.querySelectorAll('.Zy_ulTk .edui-editor-iframeholder iframe')];
                 if(inputs.length===1&&frames.length===1){
                     richFields.set(inputs[0],{frame:frames[0],item:el.querySelector('.Zy_ulTk'),kind:'essay'});

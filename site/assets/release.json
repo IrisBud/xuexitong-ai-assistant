@@ -1,13 +1,11 @@
 {
-  "version": "1.8.24",
+  "version": "1.8.25",
   "date": "2026-12-30",
   "channel": "stable",
-  "summary": "[课程讨论]续读话题、点赞和批量发布",
+  "summary": "[章节测验]修复部分主观题提示“未适配”的问题",
   "changes": [
-    "在课程侧栏「讨论」中，读满 50 条后可点「再读 50 条」，之前的勾选会保留。勾选话题后可点「点赞选中话题」，已回复的话题也能点赞。",
-    "展开「新建话题」，课程问题和学习收获都能填写发布数量。多篇收获会从不同角度生成，确认上一条发布成功后再发下一条。",
-    "修复回复历史加载较慢时漏标「已回复」的问题。",
-    "作业提交按钮暂时不可用时，恢复后可重新点击开始。大份作业填写时减少了重复检查。"
+    "章节测验中，部分只有一个富文本答题框的主观题现在可以识别了。助手会按「学习」里的简答题设置处理整份测验。",
+    "首次使用默认暂时保存。已有手写答案时，助手会保留原内容并停止自动提交。"
   ],
   "repository": "https://github.com/IrisBud/xuexitong-ai-assistant",
   "download": "https://github.com/IrisBud/xuexitong-ai-assistant/releases/latest/download/xuexitong-ai-assistant.user.js"

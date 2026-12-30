@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         超星学习通自动化脚本（支持接入各种主流AI模型api）
 // @namespace    xuexitong-ai-assistant.public
-// @version      1.8.24
+// @version      1.8.25
 // @description  视频、文献与学习练习辅助；自配 AI API；不含任何密钥
 // @supportURL   https://github.com/IrisBud/xuexitong-ai-assistant/issues
 // @updateURL    https://irisbud.github.io/xuexitong-ai-assistant/assets/xuexitong-ai-assistant.meta.js
@@ -24,7 +24,7 @@
 // ==/UserScript==
 
 (() => { const module = undefined, exports = undefined, define = undefined;
-globalThis.XxtRelease = {"version":"1.8.24","date":"2026-12-30","channel":"stable","summary":"[课程讨论]续读话题、点赞和批量发布","changes":["在课程侧栏「讨论」中，读满 50 条后可点「再读 50 条」，之前的勾选会保留。勾选话题后可点「点赞选中话题」，已回复的话题也能点赞。","展开「新建话题」，课程问题和学习收获都能填写发布数量。多篇收获会从不同角度生成，确认上一条发布成功后再发下一条。","修复回复历史加载较慢时漏标「已回复」的问题。","作业提交按钮暂时不可用时，恢复后可重新点击开始。大份作业填写时减少了重复检查。"]};
+globalThis.XxtRelease = {"version":"1.8.25","date":"2026-12-30","channel":"stable","summary":"[章节测验]修复部分主观题提示“未适配”的问题","changes":["章节测验中，部分只有一个富文本答题框的主观题现在可以识别了。助手会按「学习」里的简答题设置处理整份测验。","首次使用默认暂时保存。已有手写答案时，助手会保留原内容并停止自动提交。"]};
 /* Exact origins approved in the script manager's private storage, never by page messages. */
 (function (root) {
     'use strict';
@@ -4518,9 +4518,24 @@ return {Typr,md5:this.md5};
             const kind = text(el.querySelector('.newZy_TItle'));
             let type = kind.includes('多选题') ? 'multiple' : kind.includes('判断题') ? 'boolean' : kind.includes('单选题') ? 'single' : kind.includes('填空题') ? 'blank' : /简答题|论述题/.test(kind) ? 'essay' : 'unsupported';
             let fields = [...el.querySelectorAll('textarea,input[type="text"],input:not([type])')].filter(enabled);
+            // Some chapter papers label a single UEditor with a course-specific question type.
+            const area = unique([...el.querySelectorAll('.Zy_ulTk')]);
+            const item = area && unique([...area.querySelectorAll(':scope > li')]);
+            const field = item && unique([...item.querySelectorAll('textarea')]);
+            const frame = item && unique([...item.querySelectorAll('iframe')]);
+            const singleEditor = (type==='unsupported'||type==='essay') &&
+                !/选择|判断|填空|连线|排序|配对|匹配|拖拽|阅读理解|完形|编程|听力|上传/.test(kind) &&
+                field?.id && field.name && frame?.id &&
+                !el.querySelector('.TiMu,.Zy_ulTop,.blankItemDiv,select,input:not([type="hidden"])') &&
+                el.querySelectorAll('textarea,iframe').length===2 &&
+                (frame.closest('.edui-editor-iframeholder') || /^ueditor_/i.test(frame.id) ||
+                 (item.querySelector(':scope > span + br') && field.parentElement===item));
             const richEssay = /简答题|论述题|其它|其他/.test(kind) && el.querySelector('.Zy_ulTk .edui-editor-iframeholder iframe');
             let essayLike = type==='essay'||!!richEssay, essayMapped=false;
-            if(richEssay){
+            if(singleEditor){
+                richFields.set(field,{frame,item,kind:'essay'});
+                fields=[field];type='essay';essayMapped=true;essayLike=true;
+            }else if(richEssay){
                 const inputs=[...el.querySelectorAll('.Zy_ulTk textarea[id^="answer"]')],frames=[...el.querySelectorAll('.Zy_ulTk .edui-editor-iframeholder iframe')];
                 if(inputs.length===1&&frames.length===1){
                     richFields.set(inputs[0],{frame:frames[0],item:el.querySelector('.Zy_ulTk'),kind:'essay'});
@@ -5873,7 +5888,7 @@ return {Typr,md5:this.md5};
 /* Official model catalog. Refresh sources and capabilities before every release. */
 (function (root) {
     'use strict';
-    const verifiedAt = '2026-12-30', release = '1.8.24';
+    const verifiedAt = '2026-12-30', release = '1.8.25';
     const rows = (ids, profile = '', vision = null) => ids.map(id => ({ id, profile, vision }));
     const providers = {
         openai: { sources: ['https://developers.openai.com/api/docs/models','https://developers.openai.com/api/docs/models/gpt-6.3-astra','https://developers.openai.com/api/docs/changelog','https://developers.openai.com/api/docs/deprecations','https://developers.openai.com/api/docs/guides/latest-model','https://developers.openai.com/api/docs/guides/reasoning','https://developers.openai.com/api/docs/models/gpt-6.2-astra','https://developers.openai.com/api/docs/models/gpt-6.2-sol','https://developers.openai.com/api/docs/models/gpt-6-sol','https://developers.openai.com/api/docs/models/gpt-6.1-terra'], models: rows(['gpt-6.2-astra','gpt-6.2-sol','gpt-6.3-astra','gpt-6-astra','gpt-6.1-sol'], 'openai', true).concat(rows(['gpt-6.1-terra','gpt-6-sol','gpt-6-luna'], 'openai-none', true)) },

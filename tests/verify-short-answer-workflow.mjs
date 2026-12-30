@@ -37,6 +37,11 @@ async function run(mode){
    const title=document.querySelector('.Zy_TItle'),p=title.querySelector('p');p.textContent='';
    p.textContent='阅'.repeat(13534-title.textContent.replace(/\s+/g,' ').trim().length);
   }
+  if(mode==='issue7'){
+   document.querySelector('.newZy_TItle').textContent='【材料分析题】';
+   const item=document.querySelector('.Zy_ulTk li');
+   item.innerHTML='<span>答</span><br><div><div><iframe id="ueditor_0"></iframe></div></div><textarea id="response0" name="response0" hidden></textarea>';
+  }
   window.UE={instants:{}};
   for(const [index,field]of [...document.querySelectorAll('textarea')].entries()){
    const frame=document.getElementById('ueditor_'+index);frame.contentDocument.body.contentEditable='true';
@@ -67,6 +72,15 @@ async function run(mode){
   }
  },mode);
  await page.addScriptTag({content:bundle});
+ if(mode==='issue7')assert.deepEqual(await page.evaluate(()=>{
+  const item=document.querySelector('.Zy_ulTk li'),types=[];
+  for(const html of ['<textarea></textarea>','<iframe></iframe>','<input type="radio">','<div class="TiMu"></div>']){
+   item.insertAdjacentHTML('beforeend',html);
+   types.push(XxtCodexDom.extract(document)[0].question.type);
+   item.lastElementChild.remove();
+  }
+  return types;
+ }),Array(4).fill('unsupported'));
  if(mode==='saved-history')await page.evaluate(()=>{
   const questions=XxtCodexDom.extract(document).map(entry=>entry.question);
   const task=`local/${sessionStorage.getItem('xxt-codex-tab')}/${location.origin}/short-fixture/${questions.map(q=>q.id).join(',')}`;
@@ -93,7 +107,7 @@ async function run(mode){
   }else await page.waitForFunction(()=>__counts.next===1,null,{timeout:20000}).catch(async error=>{console.log(mode,await page.locator('pre').textContent());throw error;});
  }
  const result=await page.evaluate(()=>({counts:__counts,payload:__payload.map(q=>({id:q.id,type:q.type,slots:q.slots})),
-  values:[...document.querySelectorAll('main textarea[id^="answerFixture"]')].map(field=>field.value),choices:document.querySelectorAll('.check_answer').length,
+  values:[...document.querySelectorAll('main textarea[id^="answerFixture"],main #response0')].map(field=>field.value),choices:document.querySelectorAll('.check_answer').length,
   ledger:Object.entries(__gm).filter(([key])=>key.startsWith('xxt-skipped:')).flatMap(([,value])=>value),
   saved:Object.entries(__gm).filter(([key])=>key.startsWith('xxt-saved-quizzes:')).flatMap(([,value])=>value),
   batches:__batches.map(b=>({ids:b.questions.map(q=>q.id),textLengths:b.questions.map(q=>q.text.length),containsFullReading:b.containsFullReading})),
@@ -104,7 +118,7 @@ async function run(mode){
   assert.equal(result.counts.models,0);assert.equal(result.counts.saves,0);assert(result.values.every(value=>!value));assert.equal(result.choices,0);
   assert.equal(result.ledger[0].quizSkips[0].total,12);assert.equal(result.ledger[0].quizSkips[0].essays.length,2);
  }
- if(['default-save','saved-history','icon-feedback'].includes(mode)){
+ if(['issue7','default-save','saved-history','icon-feedback'].includes(mode)){
   assert.equal(result.counts.saves,1);assert.equal(result.counts.syncs,2);assert.equal(result.choices,10);
   assert(result.values.every(value=>value.includes('&lt;比较&gt;')&&value.includes('&amp;')&&value.includes('第二行')));
   assert.equal(result.ledger.length,0);assert.equal(result.saved.length,1);assert.equal(result.saved[0].state,'saved');assert.equal(result.saved[0].total,12);
@@ -130,7 +144,7 @@ async function run(mode){
  observations.push({mode,...result});await page.close();console.log('short-answer:',mode,'passed');
 }
 try{
- for(const mode of ['long-reading','default-save','saved-history','icon-feedback','submit','skip','missing-save','duplicate-save','disabled-save','missing-image','no-feedback','stale-feedback','stale-wrapper','stop-save','stop-model','change-mode','change-question','change-location','quiet-model','captcha-model','manual-text','manual-during','manual-choice','readonly','wrong-editor','no-ai-save','no-ai-skip','no-essay','result-save','result-skip','preview'])await run(mode);
+ for(const mode of ['issue7','long-reading','default-save','saved-history','icon-feedback','submit','skip','missing-save','duplicate-save','disabled-save','missing-image','no-feedback','stale-feedback','stale-wrapper','stop-save','stop-model','change-mode','change-question','change-location','quiet-model','captcha-model','manual-text','manual-during','manual-choice','readonly','wrong-editor','no-ai-save','no-ai-skip','no-essay','result-save','result-skip','preview'])await run(mode);
 }finally{
  await browser.close();await writeFile(resolve(out,'observations.json'),JSON.stringify({scope:'User DOM contract reproduced in isolation; simulated UE/API/toast/grades/navigation. Not actual course save, submit or grades.',observations},null,2));
 }
